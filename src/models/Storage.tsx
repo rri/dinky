@@ -4,13 +4,16 @@ export const STORE_TASKS = "tasks";
 export const STORE_TOPICS = "topics";
 export const STORE_NOTES = "notes";
 export const STORE_WORKS = "works";
-// Device-local cache of external providers' libraries (see ProviderSync).
-export const STORE_BOOKS = "books";
+
+// The database version. Never raised without need: a tab of an older version
+// that is still open would block the upgrade (and older versions don't give
+// way), leaving the new version unable to open its data.
+const DB_VERSION = 2;
 
 export class Storage {
     private dbName: string;
     private db: IDBDatabase | null = null;
-    private stores = [STORE_SETTINGS, STORE_TASKS, STORE_TOPICS, STORE_NOTES, STORE_WORKS, STORE_BOOKS];
+    private stores = [STORE_SETTINGS, STORE_TASKS, STORE_TOPICS, STORE_NOTES, STORE_WORKS];
 
     constructor(dbName = "dinky") {
         this.dbName = dbName;
@@ -18,8 +21,18 @@ export class Storage {
 
     private async getDB(): Promise<IDBDatabase> {
         if (this.db) return this.db;
+        try {
+            return await this.open(DB_VERSION);
+        } catch (e: any) {
+            // A newer version made by a development build: use it as it is.
+            if (e?.name !== "VersionError") throw e;
+            return this.open();
+        }
+    }
+
+    private open(version?: number): Promise<IDBDatabase> {
         return new Promise((resolve, reject) => {
-            const request = indexedDB.open(this.dbName, 3); // v3 adds the "books" store
+            const request = version === undefined ? indexedDB.open(this.dbName) : indexedDB.open(this.dbName, version);
             request.onupgradeneeded = (event: IDBVersionChangeEvent) => {
                 const db = request.result;
                 this.stores.forEach(storeName => {
@@ -34,8 +47,14 @@ export class Storage {
                 }
             };
             request.onsuccess = () => {
-                this.db = request.result;
-                resolve(request.result);
+                const db = request.result;
+                // Give way to a newer version opening the database in another tab.
+                db.onversionchange = () => {
+                    db.close();
+                    this.db = null;
+                };
+                this.db = db;
+                resolve(db);
             };
             request.onerror = () => reject(request.error);
         });

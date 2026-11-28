@@ -8,7 +8,7 @@ import { Topic } from "./Topic"
 import { Task } from "./Task"
 import { Work } from "./Work"
 import { Creatable, Deletable, Syncable, Updatable } from "./Item"
-import { mergeLinks, ProviderLinks } from "./ProviderLink"
+import { ExternalState, mergeExternal } from "./ProviderLink"
 
 export const DEFAULT_RETENTION_DAYS = 30
 
@@ -16,6 +16,9 @@ export interface AppState {
     error?: string,
     settings: Settings,
     contents: Contents,
+    // Links to external providers, and what linked items have beyond plain
+    // items: stored and synced on their own (see ExternalState).
+    external?: ExternalState,
 }
 
 const stripSyncStatus = <T extends Syncable>(rec?: Record<string, T>) => {
@@ -191,12 +194,9 @@ export const mergeDisplaySettings = (state: AppState, value: DisplaySettings): A
     })
 }
 
-export const mergeProviderLinks = (state: AppState, value: ProviderLinks): AppState => ({
+export const mergeExternalState = (state: AppState, value: ExternalState): AppState => ({
     ...state,
-    settings: {
-        ...state.settings,
-        providers: mergeLinks(state.settings.providers, value),
-    },
+    external: mergeExternal(state.external, value),
 })
 
 export const mergeStorageSettings = (state: AppState, value: StorageSettings): AppState => {
@@ -309,8 +309,8 @@ export const mergeData = (curr: AppState, data: AppState, forceDel?: boolean, fo
         },
         retention: mergeByUpdated(curr.settings.retention, data.settings.retention),
         display: mergeByUpdated(curr.settings.display, data.settings.display),
-        providers: mergeLinks(curr.settings.providers, data.settings.providers),
     },
+    external: mergeExternal(curr.external, data.external),
     contents: {
         tasks: mergeRecords(curr.contents.tasks, data.contents.tasks, forceDel, forceSync),
         topics: makeUnique(mergeRecords(curr.contents.topics, data.contents.topics, forceDel, forceSync)),
@@ -358,8 +358,12 @@ export const purgeDeleted = (data: AppState): AppState => {
     return res
 }
 
-export const toExport = (data: AppState) => ({
+// The data as stored in the cloud's data object (and in exported files,
+// which add the external state): without device-local settings, and without
+// the external state, which is synced on its own.
+export const toExport = (data: AppState): AppState => ({
     ...data,
+    external: undefined,
     contents: {
         tasks: stripSyncStatus(data.contents.tasks),
         topics: stripSyncStatus(data.contents.topics),

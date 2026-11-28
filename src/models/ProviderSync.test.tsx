@@ -124,12 +124,13 @@ const device = (provider: FakeProvider, shared?: { state: AppState }, onPublish?
         setDevice: d => dev = d,
         notify: note => { note && notes.push(note) },
         latest: async () => box.state,
-        link: () => box.state.settings.providers?.[provider.id],
+        link: () => box.state.external?.links[provider.id],
         putWorks: works => {
             box.state = { ...box.state, contents: { ...box.state.contents, works: { ...box.state.contents.works, ...works } } }
         },
         putLink: link => {
-            box.state = { ...box.state, settings: { ...box.state.settings, providers: { ...box.state.settings.providers, [provider.id]: link } } }
+            const external = box.state.external || { links: {}, items: {} }
+            box.state = { ...box.state, external: { ...external, links: { ...external.links, [provider.id]: link } } }
         },
         publish: async bulk => {
             published.push(bulk)
@@ -139,7 +140,7 @@ const device = (provider: FakeProvider, shared?: { state: AppState }, onPublish?
     return {
         sync, notes, published, box,
         works: () => box.state.contents.works || {},
-        link: (): ProviderLink | undefined => box.state.settings.providers?.[provider.id],
+        link: (): ProviderLink | undefined => box.state.external?.links[provider.id],
         device: () => dev,
         setWorks: (works: Record<string, Work>) => { box.state = { ...box.state, contents: { ...box.state.contents, works } } },
         edit: (id: string, change: Partial<Work>) => {
@@ -352,7 +353,7 @@ describe("ProviderSync", () => {
                 w1: { data: "Persuasion | Jane Austen", created: "2020-01-01T00:00:00Z" },
                 w2: { data: "Emma | Jane Austen", created: "2020-01-01T00:00:00Z" },
             })
-            d.box.state.settings.providers!.acme.separate = ["w2"]
+            d.box.state.external!.links.acme.separate = ["w2"]
             provider.books.b5 = remote("b5", "Persuasion", ["Jane Austen"])
             provider.books.b6 = remote("b6", "Emma", ["Jane Austen"])
             await d.sync.sync()
@@ -474,7 +475,7 @@ describe("ProviderSync", () => {
 
             // b comes back: its cloud sync brings the link's tombstone (but
             // an item it changed meanwhile still has its link).
-            b.box.state = { ...stale, settings: { ...stale.settings, providers: a.box.state.settings.providers } }
+            b.box.state = { ...stale, external: { links: a.box.state.external!.links, items: {} } }
             b.edit("acme-b2", { rating: 3 })
             provider.calls = []
             await b.sync.sync()

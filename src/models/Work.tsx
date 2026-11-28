@@ -4,14 +4,18 @@ import { isExt, isNotes, isRating } from "./ExternalBook"
 import { Term } from "./Term"
 
 // A library item linked to a provider's book (see ExternalBook.tsx) also has
-// `ext`, and the book's rating and private notes.
+// `ext`, and the book's rating and private notes: joined in from the
+// external state, never stored with the item (see StoredWorkFields).
 export const ExternalFields = {
     ext: optional(isExt),
     rating: optional(isRating),
     notes: optional(isNotes),
 }
 
-export const WorkFields = { ...DataObjFields, ...CreatableFields, ...DeletableFields, ...UpdatableFields, ...SyncableFields, ...SchedulableFields, ...CompletableFields, ...ExternalFields }
+// A library item as stored and synced (what every version of dinky knows).
+export const StoredWorkFields = { ...DataObjFields, ...CreatableFields, ...DeletableFields, ...UpdatableFields, ...SyncableFields, ...SchedulableFields, ...CompletableFields }
+
+export const WorkFields = { ...StoredWorkFields, ...ExternalFields }
 export type Work = InferFields<typeof WorkFields>
 
 interface Props {

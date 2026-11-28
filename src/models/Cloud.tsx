@@ -1,7 +1,8 @@
 import { GetObjectCommand, PutObjectCommand, ListObjectsV2Command, S3Client, DeleteObjectCommand } from "@aws-sdk/client-s3"
 import { AppState, mergeData, purgeDeleted, toExport } from "./AppState"
 import { ContentKind, isSafeId, sanitizeContentItem, sanitizeDisplay, sanitizeRetention, sanitizeState } from "./Sanitize"
-import { sanitizeLinks } from "./ProviderLink"
+import { emptyExternal, ExternalState, mergeExternal, sanitizeExternal } from "./ProviderLink"
+import { sameValue } from "./ExternalBook"
 import { StorageSettings } from "./StorageSettings"
 import { Writable } from "./Item"
 
@@ -9,6 +10,8 @@ export const DELIMITER = "/"
 export const REMOTE_DATA_PATH = "data"
 export const REMOTE_EVENTS_PATH = "events"
 export const REMOTE_EVENTS_PREFIX = REMOTE_EVENTS_PATH + DELIMITER
+// The external state's own object (see syncExternal).
+export const REMOTE_EXTERNAL_PATH = "external"
 
 // Applies a (sanitized) item event to the given state, ignoring invalid events.
 const applyItemEvent = (state: AppState, kind: ContentKind, obj: any): AppState => {
@@ -65,9 +68,11 @@ export class Cloud {
     }
 
     async pushData(data: AppState, onSuccess: (updated: AppState) => void, onFailure?: OnFailure) {
+        // The external state is synced on its own (see syncExternal): kept.
         const withMeta = (exported: AppState, lastSynced: string, eTag?: string) => (
             {
                 ...exported,
+                external: data.external,
                 settings: {
                     ...exported.settings,
                     storage: {
@@ -184,13 +189,6 @@ export class Cloud {
                                     }
                                     break
                                 }
-                                case "settings.providers": {
-                                    const providers = sanitizeLinks(obj.providers)
-                                    if (providers) {
-                                        updated = mergeData(updated, { ...updated, settings: { ...updated.settings, providers } })
-                                    }
-                                    break
-                                }
                                 case "contents.tasks": updated = applyItemEvent(updated, "tasks", obj); break
                                 case "contents.topics": updated = applyItemEvent(updated, "topics", obj); break
                                 case "contents.notes": updated = applyItemEvent(updated, "notes", obj); break
@@ -238,6 +236,67 @@ export class Cloud {
                 onSuccess(data)
             },
             () => this.notifyNotSetUp(onFailure))
+    }
+
+    // Syncs the external state (see ExternalState) with its own object: read,
+    // merge with `local` (the newer of each entry wins), and write back only
+    // if something changed, and only if nobody wrote it meanwhile (otherwise
+    // try again). Older versions of dinky never touch this object. Resolves
+    // with the merged state; rejects (after reporting) if it can't be done.
+    async syncExternal(cfg: StorageSettings, local: ExternalState): Promise<ExternalState> {
+        return new Promise((resolve, reject) => {
+            this.withS3Client(cfg, async client => {
+                try {
+                    for (let attempt = 0; attempt < 4; attempt++) {
+                        let remote = emptyExternal()
+                        let eTag: string | undefined
+                        try {
+                            const res = await client.send(new GetObjectCommand({ Bucket: cfg.s3Bucket, Key: REMOTE_EXTERNAL_PATH }))
+                            eTag = res.ETag
+                            const raw: any = res.Body
+                            const body = typeof raw?.transformToString === "function"
+                                ? await raw.transformToString()
+                                : await new Response(raw as ReadableStream).text()
+                            try {
+                                remote = sanitizeExternal(JSON.parse(body))
+                            } catch (e) {
+                                // unreadable: replaced by what is known here
+                            }
+                        } catch (e: any) {
+                            if (e.$metadata?.httpStatusCode !== 404) throw e
+                        }
+                        const merged = mergeExternal(remote, local)
+                        if (eTag && sameValue(merged, remote)) {
+                            resolve(merged)
+                            return
+                        }
+                        try {
+                            await client.send(new PutObjectCommand({
+                                Bucket: cfg.s3Bucket,
+                                Key: REMOTE_EXTERNAL_PATH,
+                                Body: JSON.stringify(merged),
+                                ContentType: "application/json",
+                                ...(eTag ? { IfMatch: eTag } : { IfNoneMatch: "*" }),
+                            }))
+                            resolve(merged)
+                            return
+                        } catch (e: any) {
+                            // Written meanwhile (412), or created meanwhile
+                            // (409 for a concurrent conditional write): again.
+                            const status = e.$metadata?.httpStatusCode
+                            if (status !== 412 && status !== 409) throw e
+                        }
+                    }
+                    throw Object.assign(new Error("too many concurrent changes"), { desc: "too many concurrent changes, try again" })
+                } catch (e: any) {
+                    const desc = e.desc || (e.$metadata?.httpStatusCode ? "unexpected error (http status code = " + e.$metadata.httpStatusCode + ")" : "unexpected error")
+                    this.notify("Sync (links) failed: " + desc)
+                    reject({ ...e, desc })
+                }
+            }, () => {
+                this.notifyNotSetUp(err => reject(err))
+            })
+        })
     }
 
     async deleteEvents(data: AppState, keys: string[], onSuccess: (updated: AppState) => void, onFailure?: OnFailure) {

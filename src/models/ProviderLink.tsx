@@ -1,6 +1,7 @@
-// That the library is linked to an account with an external provider: a
-// setting synced (through the cloud) to every device, so the library is
-// linked or not as a whole. Signing in stays per device (see ProviderSync).
+// That the library is linked to an account with an external provider:
+// synced (through the cloud) to every device, as part of the external state
+// (see ExternalState), so the library is linked or not as a whole. Signing
+// in stays per device (see ProviderSync).
 //
 // Unlinking leaves a tombstone (`unlinked`), so that a device that was
 // offline meanwhile learns of it rather than bringing the link back; linking
@@ -8,7 +9,7 @@
 // newer change wins (by `updated`), as with other settings.
 
 import { isDateString, isString } from "./Schema"
-import { isProviderId } from "./ExternalBook"
+import { ExternalEntry, isExternalEntry, isProviderId } from "./ExternalBook"
 
 export interface ProviderLink {
     // The provider's account the library is linked to (its username).
@@ -94,4 +95,45 @@ export const mergeLinks = (curr?: ProviderLinks, next?: ProviderLinks): Provider
         }
     })
     return res
+}
+
+// ---------------------------------------------------------------------------
+// The external state: the links, and what linked items have beyond plain
+// items (see ExternalEntry), by item ID. Stored and synced apart from the
+// rest of the data (its own S3 object and IndexedDB record), which older
+// versions of dinky, unaware of it, leave alone.
+
+export interface ExternalState {
+    links: ProviderLinks,
+    items: Record<string, ExternalEntry>,
+}
+
+export const emptyExternal = (): ExternalState => ({ links: {}, items: {} })
+
+export const sanitizeExternal = (val: unknown): ExternalState => {
+    const res = emptyExternal()
+    if (!isObj(val)) {
+        return res
+    }
+    res.links = sanitizeLinks(val.links) || {}
+    if (isObj(val.items)) {
+        Object.entries(val.items).forEach(([id, entry]) => {
+            if (typeof id === "string" && id.length <= 128 && !["__proto__", "constructor", "prototype"].includes(id) && isExternalEntry(entry)) {
+                res.items[id] = entry
+            }
+        })
+    }
+    return res
+}
+
+// The newer of each link and of each entry.
+export const mergeExternal = (curr?: ExternalState, next?: ExternalState): ExternalState => {
+    const items: Record<string, ExternalEntry> = { ...curr?.items }
+    Object.entries(next?.items || {}).forEach(([id, entry]) => {
+        const mine = items[id]
+        if (!mine || timeOf(mine.updated) < timeOf(entry.updated)) {
+            items[id] = entry
+        }
+    })
+    return { links: mergeLinks(curr?.links, next?.links), items }
 }

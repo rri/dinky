@@ -1,5 +1,5 @@
-import { AppState, empty, mergeData, purgeDeleted, mergeDisplaySettings, mergeProviderLinks, mergeRetentionSettings, mergeStorageSettings } from "./AppState"
-import { ProviderLinks, sanitizeLinks } from "./ProviderLink"
+import { AppState, empty, mergeData, purgeDeleted, mergeDisplaySettings, mergeExternalState, mergeRetentionSettings, mergeStorageSettings } from "./AppState"
+import { ExternalState, sanitizeExternal } from "./ProviderLink"
 import { Cloud } from "./Cloud"
 import { DisplaySettings } from "./DisplaySettings"
 import { RetentionSettings } from "./RetentionSettings"
@@ -67,6 +67,9 @@ export interface SyncPartner {
     autoPush(): Promise<void>,
 }
 
+// The external state's record in the settings store (see ExternalState).
+export const EXTERNAL_KEY = "external"
+
 export const isS3Configured = (cfg?: StorageSettings): boolean =>
     !!(cfg && cfg.s3Bucket && cfg.awsAccessKey && cfg.awsSecretKey && cfg.awsRegion)
 
@@ -84,6 +87,7 @@ export class Store {
     private pendingSync?: { fullSync: boolean }
 
     private partners: SyncPartner[] = []
+    private externalTimeout?: ReturnType<typeof setTimeout>
 
     // Settled once the data has been loaded from disk (see loadFromDisk).
     private markLoaded: () => void = () => { }
@@ -148,7 +152,10 @@ export class Store {
 
     // The latest state.
     latest(): Promise<AppState> {
-        return new Promise(resolve => this.withLatestState(resolve))
+        return new Promise(resolve => this.setData(prev => {
+            resolve(prev)
+            return prev
+        }))
     }
 
     loadFromData(data: AppState) {
@@ -172,7 +179,9 @@ export class Store {
         const storageSettings = await storage.get(STORE_SETTINGS, "storage")
         const retentionSettings = await storage.get(STORE_SETTINGS, "retention")
         const displaySettings = await storage.get(STORE_SETTINGS, "display")
-        const providerLinks = await storage.get(STORE_SETTINGS, "providers")
+        // The external state (see ExternalState): its own record, which
+        // older versions of dinky leave alone.
+        const external = sanitizeExternal(await storage.get(STORE_SETTINGS, EXTERNAL_KEY))
 
         // Backward compatibility for "all" key in STORE_SETTINGS
         const allSettings = await storage.get(STORE_SETTINGS, "all")
@@ -188,8 +197,8 @@ export class Store {
                     storage: storageSettings,
                     retention: retentionSettings,
                     display: displaySettings,
-                    providers: sanitizeLinks(providerLinks),
                 }) as any,
+                external,
                 contents: {
                     tasks: tasks as any,
                     topics: topics as any,
@@ -356,8 +365,31 @@ export class Store {
 
     private syncS3(data: AppState, fullSync?: boolean) {
         return this.runExclusive(
-            () => this.runS3Sync(data, fullSync),
+            async () => {
+                await this.runS3Sync(data, fullSync)
+                await this.runExternalSync()
+            },
             () => this.requestFollowUpSync(fullSync))
+    }
+
+    // Syncs the external state with its own object in the cloud (S3), after
+    // the data: whatever changed here meanwhile is kept (newest wins).
+    private async runExternalSync() {
+        const latest = await this.latest()
+        const cfg = latest.settings.storage
+        if (!isS3Configured(cfg) || !latest.external) {
+            return
+        }
+        try {
+            const merged = await this.cloud.syncExternal(cfg, latest.external)
+            this.setData(prev => {
+                const next = mergeExternalState(prev, merged)
+                this.saveExternalToDisk(next.external)
+                return next
+            })
+        } catch (e) {
+            // reported by the cloud layer
+        }
     }
 
     private async runS3Sync(data: AppState, fullSync?: boolean) {
@@ -623,14 +655,35 @@ export class Store {
         })
     }
 
-    putProviderLinks(value: ProviderLinks) {
+    // Merges into the external state (links, and linked items' entries),
+    // saves it, and (with auto push) syncs it shortly after.
+    putExternal(value: ExternalState) {
         this.setData(prev => {
-            const updated = new Date().toISOString()
-            const events: Writable[] = [{ providers: value, updated, evt: v4(), path: "settings.providers" } as Writable]
-            return this.handleItemSync(events,
-                () => mergeProviderLinks(prev, value),
-                (data) => this.saveSettingsPartToDisk("providers", data.settings.providers))
+            const next = mergeExternalState(prev, value)
+            this.saveExternalToDisk(next.external)
+            return next
         })
+        this.scheduleExternalPush()
+    }
+
+    private scheduleExternalPush() {
+        this.externalTimeout && clearTimeout(this.externalTimeout)
+        this.externalTimeout = setTimeout(async () => {
+            const latest = await this.latest()
+            if (!latest.settings.storage.autoPushItems) {
+                return
+            }
+            if (isS3Configured(latest.settings.storage)) {
+                await this.runExclusive(() => this.runExternalSync(), () => this.requestFollowUpSync())
+            }
+            for (const partner of this.partners) {
+                await partner.autoPush()
+            }
+        }, 3000)
+    }
+
+    private async saveExternalToDisk(external?: ExternalState) {
+        external && await storage.set(STORE_SETTINGS, EXTERNAL_KEY, external)
     }
 
     // Writes several items at once (each synced like a single change).
@@ -684,6 +737,7 @@ export class Store {
 
     private async saveToDisk(data: AppState) {
         await this.saveSettingsToDisk(data.settings)
+        await this.saveExternalToDisk(data.external)
         await storage.setMany(STORE_TASKS, data.contents.tasks || {})
         await storage.setMany(STORE_TOPICS, data.contents.topics || {})
         await storage.setMany(STORE_NOTES, data.contents.notes || {})
@@ -710,10 +764,9 @@ export class Store {
         await storage.set(STORE_SETTINGS, "storage", settings.storage)
         await storage.set(STORE_SETTINGS, "retention", settings.retention)
         await storage.set(STORE_SETTINGS, "display", settings.display)
-        settings.providers && await storage.set(STORE_SETTINGS, "providers", settings.providers)
     }
 
-    private async saveSettingsPartToDisk(part: "storage" | "retention" | "display" | "providers", value: any) {
+    private async saveSettingsPartToDisk(part: "storage" | "retention" | "display", value: any) {
         await storage.set(STORE_SETTINGS, part, value)
     }
 

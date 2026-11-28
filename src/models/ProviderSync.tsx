@@ -23,7 +23,7 @@ import { applyFields, BookFields, Ext, ExternalWork, fieldsOfRemote, fieldsOfWor
 import { findDuplicates, normalizeTitle, surname } from "./Match"
 import { BookEdits, ProviderAdapter, ProviderConnection, ProviderError, ReadingState, RemoteBook } from "./Provider"
 import { isLinked, isStaleLink, linkId, ProviderLink } from "./ProviderLink"
-import { storage, STORE_BOOKS, STORE_SETTINGS } from "./Storage"
+import { storage, STORE_SETTINGS } from "./Storage"
 import { SyncPartner } from "./Store"
 import { Work } from "./Work"
 
@@ -166,8 +166,6 @@ export class ProviderSync implements SyncPartner {
     }
 
     private async loadFromDisk() {
-        // Earlier versions kept a device-local copy of the provider's books.
-        await storage.clear(STORE_BOOKS)
         const raw = await storage.get(STORE_SETTINGS, this.settingsKey)
         const connection = sanitizeConnection(raw)
         if (connection) {
@@ -196,7 +194,7 @@ export class ProviderSync implements SyncPartner {
         // Catch up with the cloud first, so that a link made on another
         // device is joined, rather than a second one started.
         await this.hooks.publish(false)
-        const link = (await this.hooks.latest()).settings.providers?.[this.adapter.id]
+        const link = (await this.hooks.latest()).external?.links[this.adapter.id]
         if (isLinked(link)) {
             if (link.account && connection.username && link.account !== connection.username) {
                 await this.adapter.revoke(connection)
@@ -231,7 +229,7 @@ export class ProviderSync implements SyncPartner {
         await this.hooks.publish(false)
         const latest = await this.hooks.latest()
         const works = latest.contents.works || {}
-        const prev = latest.settings.providers?.[this.adapter.id]
+        const prev = latest.external?.links[this.adapter.id]
         if (isLinked(prev)) {
             await this.setAndSave({ ...this.device, pendingReview: false })
             return false
@@ -307,7 +305,7 @@ export class ProviderSync implements SyncPartner {
     sync(): Promise<void> {
         return this.exclusive("sync", async () => {
             const latest = await this.hooks.latest()
-            const link = latest.settings.providers?.[this.adapter.id]
+            const link = latest.external?.links[this.adapter.id]
             let changed = this.tidy(latest, link)
             if (!isLinked(link)) {
                 // Unlinked (on another device): this device's connection goes too.
@@ -334,7 +332,7 @@ export class ProviderSync implements SyncPartner {
     autoPush(): Promise<void> {
         return this.exclusive("push", async () => {
             const latest = await this.hooks.latest()
-            const id = linkId(latest.settings.providers?.[this.adapter.id])
+            const id = linkId(latest.external?.links[this.adapter.id])
             if (!id || !this.isConnected()) {
                 return
             }

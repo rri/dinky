@@ -1,7 +1,7 @@
 import { findDuplicates, matchScore, normalizeTitle, parseWorkData, surname, withoutNotes } from "./Match"
-import { applyFields, bookData, Ext, fieldsOfWork, isExt, sameWork, sanitizeRemoteBook, stateOfWork, unlinked } from "./ExternalBook"
+import { applyFields, bookData, entryOf, Ext, fieldsOfWork, isExt, joinExternal, sameWork, sanitizeRemoteBook, stateOfWork, storedWork, unlinked } from "./ExternalBook"
 import { sanitizeContentItem, sanitizeImport } from "./Sanitize"
-import { isLinked, isStaleLink } from "./ProviderLink"
+import { isLinked, isStaleLink, mergeExternal, sanitizeExternal } from "./ProviderLink"
 import { empty } from "./AppState"
 import { Work } from "./Work"
 
@@ -107,9 +107,38 @@ describe("linked library items", () => {
         expect(isExt({ ...ext, link: "soon" })).toBe(false)
         expect(isExt({ ...ext, extra: 1 })).toBe(false)
         expect(isExt({ ...ext, base: { title: "Emma" } })).toBe(false)
-        const item = sanitizeContentItem("works", { data: "Emma | Jane Austen", ext, rating: 4, notes: "Lovely" })
-        expect(item).toEqual({ data: "Emma | Jane Austen", ext, rating: 4, notes: "Lovely" })
-        expect(sanitizeContentItem("works", { data: "Emma", ext: { ...ext, link: 5 }, rating: 9 })).toEqual({ data: "Emma" })
+        const state = sanitizeExternal({
+            links: { acme: { linked: "2026-01-01T00:00:00Z", updated: "2026-01-01T00:00:00Z" }, "Bad Id": {} },
+            items: {
+                w1: { ext, rating: 4, notes: "Lovely", updated: "2026-01-01T00:00:00Z" },
+                w2: { ext: { ...ext, link: 5 }, updated: "2026-01-01T00:00:00Z" },
+                __proto__: { updated: "2026-01-01T00:00:00Z" },
+                w3: { rating: 9, updated: "2026-01-01T00:00:00Z" },
+            },
+        })
+        expect(Object.keys(state.links)).toEqual(["acme"])
+        expect(state.items).toEqual({ w1: { ext, rating: 4, notes: "Lovely", updated: "2026-01-01T00:00:00Z" } })
+    })
+
+    it("are stored as plain items, with what links them kept apart", () => {
+        // What every version of dinky stores and syncs for an item.
+        expect(sanitizeContentItem("works", { data: "Emma", ext, rating: 4, notes: "x" })).toEqual({ data: "Emma" })
+        const work: Work = { data: "Emma", created: "2020-01-01T00:00:00Z", ext, rating: 4, notes: "x" }
+        expect(storedWork(work)).toEqual({ data: "Emma", created: "2020-01-01T00:00:00Z" })
+        const entry = entryOf(work, "2026-01-01T00:00:00Z")
+        expect(entry).toEqual({ ext, rating: 4, notes: "x", updated: "2026-01-01T00:00:00Z" })
+        // Joined again, as shown.
+        expect(joinExternal({ w1: storedWork(work), w2: { data: "Ulysses" } }, { w1: entry })).toEqual({ w1: work, w2: { data: "Ulysses" } })
+        // An entry without a link (unlinked) adds nothing.
+        expect(joinExternal({ w1: { data: "Emma" } }, { w1: { updated: "2026-01-02T00:00:00Z" } })).toEqual({ w1: { data: "Emma" } })
+    })
+
+    it("merge with the newer of each entry and link", () => {
+        const older = { links: {}, items: { w1: { ext, rating: 1, updated: "2026-01-01T00:00:00Z" } } }
+        const newer = { links: {}, items: { w1: { ext, rating: 5, updated: "2026-01-02T00:00:00Z" }, w2: { updated: "2026-01-01T00:00:00Z" } } }
+        expect(mergeExternal(older, newer).items.w1.rating).toBe(5)
+        expect(mergeExternal(newer, older).items.w1.rating).toBe(5)
+        expect(Object.keys(mergeExternal(older, newer).items)).toEqual(["w1", "w2"])
     })
 
     it("have a reading state: done is finished, on today's reading is being read", () => {
@@ -163,22 +192,23 @@ describe("links", () => {
 
 describe("imports", () => {
     const current = empty()
-    current.settings.providers = { acme: { linked: "2026-02-01T00:00:00.000Z", updated: "2026-02-01T00:00:00.000Z" } }
+    current.external = { links: { acme: { linked: "2026-02-01T00:00:00.000Z", updated: "2026-02-01T00:00:00.000Z" } }, items: {} }
 
-    it("never bring in links to providers, and unlink items of any other link", () => {
+    it("never bring in links to providers, and keep only entries of this library's current link", () => {
         const file = {
-            settings: { providers: { acme: { linked: "2099-01-01T00:00:00.000Z", updated: "2099-01-01T00:00:00.000Z" } } },
-            contents: {
-                works: {
-                    mine: { data: "Emma", rating: 4, ext: { source: "acme", id: "b1", origin: "native", link: "2026-02-01T00:00:00.000Z" } },
-                    crafted: { data: "Ulysses", deleted: "2026-01-01T00:00:00Z", ext: { source: "acme", id: "b2", origin: "provider", link: "2099-01-01T00:00:00.000Z" } },
+            contents: { works: { mine: { data: "Emma" }, crafted: { data: "Ulysses", deleted: "2026-01-01T00:00:00Z" } } },
+            external: {
+                links: { acme: { linked: "2099-01-01T00:00:00.000Z", updated: "2099-01-01T00:00:00.000Z" } },
+                items: {
+                    mine: { ext: { source: "acme", id: "b1", origin: "native", link: "2026-02-01T00:00:00.000Z" }, rating: 4, updated: "2026-02-02T00:00:00.000Z" },
+                    crafted: { ext: { source: "acme", id: "b2", origin: "provider", link: "2099-01-01T00:00:00.000Z" }, updated: "2099-01-01T00:00:00.000Z" },
                 },
             },
         }
         const res = sanitizeImport(file, current)
-        expect(res.settings.providers).toBeUndefined()
+        expect(res.external!.links).toEqual({})
         // Restoring this library's own backup keeps its links.
-        expect(res.contents.works!.mine.ext).toBeDefined()
+        expect(Object.keys(res.external!.items)).toEqual(["mine"])
         expect(res.contents.works!.crafted).toEqual({ data: "Ulysses", deleted: "2026-01-01T00:00:00Z" })
     })
 })

@@ -9,6 +9,14 @@
 // version both sides last agreed on. A device that syncs with the provider
 // compares the item, the provider's book and `base` to tell which side
 // changed (see ProviderSync).
+//
+// `ext`, the rating and the notes are kept apart from the items themselves,
+// as entries of the external state (by item ID; see ExternalState), which
+// is stored and synced on its own: older versions of dinky, which don't
+// know these fields, drop them from the items they read and write back,
+// but never touch the external state. Items are joined with their entries
+// to be shown and synced with providers (see joinExternal), and split again
+// to be stored (see splitExternal).
 
 import { Check, isDateString } from "./Schema"
 import { READING_STATES, ReadingState, RemoteBook } from "./Provider"
@@ -215,3 +223,64 @@ export const sameWork = (a: Work, b: Work) => {
     const strip = ({ unsynced, updated, ...rest }: Work) => rest
     return sameValue(strip(a), strip(b))
 }
+
+// ---------------------------------------------------------------------------
+// The external state: kept and synced apart from the items (see above).
+
+// What an item has beyond a plain library item. An entry without `ext` is no
+// longer linked (kept, with its time, so that it wins over older ones).
+export interface ExternalEntry {
+    ext?: Ext,
+    rating?: number,
+    notes?: string,
+    updated: string,
+}
+
+export const EXTERNAL_KEYS = ["ext", "rating", "notes"] as const
+
+export const isExternalEntry = (val: any): val is ExternalEntry =>
+    isObj(val) && only(val, ["ext", "rating", "notes", "updated"])
+    && (val.ext === undefined || isExt(val.ext))
+    && (val.rating === undefined || isRating(val.rating))
+    && (val.notes === undefined || isNotes(val.notes))
+    && isDateString(val.updated)
+
+// Items with their entries (as shown, and synced with providers).
+export const joinExternal = (works: Record<string, Work>, entries?: Record<string, ExternalEntry>): Record<string, Work> => {
+    if (!entries || !Object.keys(entries).length) {
+        return works
+    }
+    const res: Record<string, Work> = {}
+    Object.entries(works).forEach(([id, work]) => {
+        const entry = entries[id]
+        if (entry && (entry.ext || entry.rating || entry.notes)) {
+            const joined: Work = { ...work }
+            entry.ext && (joined.ext = entry.ext)
+            entry.rating && (joined.rating = entry.rating)
+            entry.notes && (joined.notes = entry.notes)
+            res[id] = joined
+        } else {
+            res[id] = work
+        }
+    })
+    return res
+}
+
+// An item as stored (without what its entry holds).
+export const storedWork = (work: Work): Work => {
+    const { ext, rating, notes, ...rest } = work
+    return rest
+}
+
+// An item's entry (what it has beyond a plain item), at time `updated`.
+export const entryOf = (work: Work, updated: string): ExternalEntry => {
+    const entry: ExternalEntry = { updated }
+    work.ext && (entry.ext = work.ext)
+    work.rating && (entry.rating = work.rating)
+    work.notes && (entry.notes = work.notes)
+    return entry
+}
+
+// Whether two entries say the same (whenever they were made).
+export const sameEntry = (a?: ExternalEntry, b?: ExternalEntry) =>
+    sameValue({ ...a, updated: undefined }, { ...b, updated: undefined })

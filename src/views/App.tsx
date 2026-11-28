@@ -16,7 +16,7 @@ import { StorageSettings } from "../models/StorageSettings"
 import { Term } from "../models/Term"
 import { sanitizeImport } from "../models/Sanitize"
 import { ProviderDevice, ProviderSync, ReviewPlan } from "../models/ProviderSync"
-import { isExternal, parseWorkData } from "../models/ExternalBook"
+import { entryOf, Ext, ExternalEntry, isExternal, joinExternal, parseWorkData, sameEntry, sameWork, storedWork } from "../models/ExternalBook"
 import { isLinked, linkId } from "../models/ProviderLink"
 import { mergeWorks } from "../models/AppState"
 import { PROVIDERS } from "../models/providers"
@@ -34,6 +34,12 @@ import { v4 } from "uuid"
 import { remark } from "remark"
 import remarkTextr from "remark-textr"
 import styles from "../styles/App.module.css"
+
+// The app state with items joined with their entries (see ExternalState).
+const joined = (state: AppState): AppState => ({
+    ...state,
+    contents: { ...state.contents, works: joinExternal(state.contents.works || {}, state.external?.items) },
+})
 
 export function App() {
 
@@ -59,18 +65,42 @@ export function App() {
     useEffect(() => store.start(), [store])
 
     // External providers (see ProviderSync): whether the library is linked is
-    // synced (settings.providers); this device's connection is its own.
+    // synced (in the external state, with linked items' entries; see
+    // ExternalState); this device's connection is its own.
     const [devices, setDevices] = useState<Record<string, ProviderDevice>>({})
     const dataRef = useRef(data)
     dataRef.current = data
+
+    // Writes items joined with their entries (from providers): each part
+    // where it is kept, if it changed.
+    const putJoinedWorks = (works: Record<string, Work>) => {
+        const current = dataRef.current
+        const stored: Record<string, Work> = {}
+        const entries: Record<string, ExternalEntry> = {}
+        const updated = new Date().toISOString()
+        Object.entries(works).forEach(([id, work]) => {
+            const base = storedWork(work)
+            const before = current.contents.works?.[id]
+            if (!before || !sameWork(before, base)) {
+                stored[id] = { ...base, updated }
+            }
+            const entry = entryOf(work, updated)
+            if (!sameEntry(current.external?.items[id], entry)) {
+                entries[id] = entry
+            }
+        })
+        store.putItems(stored, mergeWorks, "contents.works")
+        Object.keys(entries).length && store.putExternal({ links: {}, items: entries })
+    }
     const syncs = useMemo(() => PROVIDERS.map(adapter => new ProviderSync(adapter, {
         setDevice: device => setDevices(prev => ({ ...prev, [adapter.id]: device })),
         notify,
-        latest: () => store.latest(),
-        link: () => dataRef.current.settings.providers?.[adapter.id],
+        // Providers work with items joined with their entries.
+        latest: () => store.latest().then(joined),
+        link: () => dataRef.current.external?.links[adapter.id],
         ready: () => store.loaded,
-        putWorks: works => store.putItems(works, mergeWorks, "contents.works"),
-        putLink: link => store.putProviderLinks({ [adapter.id]: link }),
+        putWorks: works => putJoinedWorks(works),
+        putLink: link => store.putExternal({ links: { [adapter.id]: link }, items: {} }),
         publish: bulk => store.publish(bulk),
     })), [store]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -103,7 +133,11 @@ export function App() {
             .catch(e => notify(`Connecting to ${sync.name} failed: ` + (e?.message || "unexpected error")))
     }, [syncs]) // eslint-disable-line react-hooks/exhaustive-deps
 
-    const contents = data.contents
+    // The library as shown: items joined with their entries.
+    const contents = useMemo(() => ({
+        ...data.contents,
+        works: joinExternal(data.contents.works || {}, data.external?.items),
+    }), [data.contents, data.external])
 
     // Clear a pending notification timer on unmount.
     useEffect(() => () => {
@@ -260,7 +294,8 @@ export function App() {
             setData(prev => removeContentItem(prev, "works", id))
         } else {
             itemData && createTopics(itemData)
-            store.putItem(id, updateAuditFields(item, tombstone), mergeWork, "contents.works")
+            // Stored without what its entry holds (see ExternalState).
+            store.putItem(id, storedWork(updateAuditFields(item, tombstone)), mergeWork, "contents.works")
         }
         return !!itemData
     }
@@ -276,27 +311,29 @@ export function App() {
     // any other (and reach the provider when a device signed in to it syncs);
     // while the library is linked, new items are added to the provider too.
     const putLibraryWork = (id: string, item: Work, tombstone?: boolean): boolean => {
-        const current = data.contents.works?.[id]
-        const ext = current?.ext || item.ext
+        const ext = contents.works?.[id]?.ext
         if (ext) {
             const itemData = item.data?.trim() || ""
             if (ext.id && (tombstone || !itemData)
                 && !window.confirm("Permanently delete this item from your collection (including any ratings and notes)?")) {
                 return true
             }
-            const res = putWork(id, { ...item, ext }, tombstone)
+            // Its link stays in the external state.
+            const res = putWork(id, item, tombstone)
             noticeFor(ext.source)
             return res
         }
         if (!item.created && !tombstone) {
             const parsed = parseWorkData(item.data?.trim() || "")
-            const link = data.settings.providers
+            const link = data.external?.links
             const target = (parsed.title || parsed.authors.length)
                 ? syncs.find(sync => isLinked(link?.[sync.adapter.id]) && sync.adapter.accepts(parsed))
                 : undefined
             if (target) {
                 // A new item, for the provider too.
-                const res = putWork(id, { ...item, ext: { source: target.adapter.id, origin: "dinky", link: linkId(link?.[target.adapter.id])! } })
+                const res = putWork(id, item)
+                const ext: Ext = { source: target.adapter.id, origin: "dinky", link: linkId(link?.[target.adapter.id])! }
+                store.putExternal({ links: {}, items: { [id]: { ext, updated: new Date().toISOString() } } })
                 noticeFor(target.adapter.id)
                 return res
             }
@@ -306,11 +343,12 @@ export function App() {
 
     // A linked book's rating or private notes.
     const putBookField = (id: string, field: "rating" | "notes", value: number | string) => {
-        const work = data.contents.works?.[id]
+        const work = contents.works?.[id]
         if (!isExternal(work)) {
             return
         }
-        putWork(id, { ...work, [field]: value || undefined })
+        const updated = new Date().toISOString()
+        store.putExternal({ links: {}, items: { [id]: entryOf({ ...work, [field]: value || undefined }, updated) } })
         noticeFor(work.ext.source)
     }
 
@@ -353,7 +391,7 @@ export function App() {
 
     const providerStatus: ProviderStatus[] = syncs.map(sync => {
         const device = devices[sync.adapter.id] || {}
-        const link = data.settings.providers?.[sync.adapter.id]
+        const link = data.external?.links[sync.adapter.id]
         const linked = isLinked(link)
         const connection = device.connection
         return {
@@ -377,7 +415,7 @@ export function App() {
 
     const exportData = () => {
         const bytes = new Blob(
-            [new TextEncoder().encode(JSON.stringify(toExport(data)))],
+            [new TextEncoder().encode(JSON.stringify({ ...toExport(data), external: data.external }))],
             { type: 'application/octet-stream' })
         const href = window.URL.createObjectURL(bytes)
         const anchor = document.createElement("a")
@@ -576,7 +614,7 @@ export function App() {
                 registerExportHandler={registerExportHandler}
                 registerImportHandler={registerImportHandler}
                 providers={providerStatus}
-                nativeWorks={Object.fromEntries(Object.entries(data.contents.works || {}).filter(([, w]) => !w.ext))}
+                nativeWorks={Object.fromEntries(Object.entries(contents.works || {}).filter(([, w]) => !w.ext))}
                 prepareReview={prepareReview}
                 completeReview={completeReview}
                 cancelReview={cancelReview}

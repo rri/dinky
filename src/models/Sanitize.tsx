@@ -5,9 +5,9 @@ import { RetentionSettings, RetentionSettingsFields } from "./RetentionSettings"
 import { InferFields, Schema } from "./Schema"
 import { TaskFields } from "./Task"
 import { TopicFields } from "./Topic"
-import { WorkFields } from "./Work"
-import { linkId, sanitizeLinks } from "./ProviderLink"
-import { unlinked } from "./ExternalBook"
+import { StoredWorkFields } from "./Work"
+import { ExternalState, linkId, sanitizeExternal } from "./ProviderLink"
+import { ExternalEntry } from "./ExternalBook"
 
 // Data that crosses a trust boundary (imported files, the cloud data object
 // and cloud events) is validated here before it is merged into local state.
@@ -25,7 +25,7 @@ export const CONTENT_FIELDS = {
     tasks: TaskFields,
     topics: TopicFields,
     notes: NoteFields,
-    works: WorkFields,
+    works: StoredWorkFields,
 }
 
 export type ContentKind = keyof typeof CONTENT_FIELDS
@@ -94,41 +94,38 @@ export const sanitizeState = (raw: unknown): AppState => {
     const contents = isObj(raw.contents) ? raw.contents : {}
     const retention = sanitizeRetention(settings.retention)
     const display = sanitizeDisplay(settings.display)
-    const providers = sanitizeLinks(settings.providers)
     return empty({
         settings: {
             storage: {},
             ...(retention ? { retention } : {}),
             ...(display ? { display } : {}),
-            ...(providers ? { providers } : {}),
         },
         contents: {
             tasks: sanitizeRecords(TaskFields, contents.tasks),
             topics: sanitizeRecords(TopicFields, contents.topics),
             notes: sanitizeRecords(NoteFields, contents.notes),
-            works: sanitizeRecords(WorkFields, contents.works),
+            works: sanitizeRecords(StoredWorkFields, contents.works),
         },
     } as AppState)
 }
 
-// Data from an imported file (validated as any outside data), for the
-// library `current`. Like the storage settings, links to external providers
-// are never taken from a file: a crafted one could otherwise make a device
-// signed in to a provider edit or delete books there. Items linked to a
-// provider's book stay linked only if they belong to this library's current
-// link (restoring its own backup); others come in as native items.
+// Data from an imported file (validated as any outside data, with its
+// external state), for the library `current`. Like the storage settings,
+// links to external providers are never taken from a file: a crafted one
+// could otherwise make a device signed in to a provider edit or delete books
+// there. Items linked to a provider's book stay linked only if they belong
+// to this library's current link (restoring its own backup); others come in
+// as native items.
 export const sanitizeImport = (raw: unknown, current: AppState): AppState => {
     const state = sanitizeState(raw)
-    const works: Record<string, any> = {}
-    Object.entries(state.contents.works || {}).forEach(([id, work]) => {
-        const ext = work.ext
-        works[id] = !ext || ext.link === linkId(current.settings.providers?.[ext.source])
-            ? work
-            : unlinked(work)
+    const external = sanitizeExternal(isObj(raw) ? raw.external : undefined)
+    const items: Record<string, ExternalEntry> = {}
+    Object.entries(external.items).forEach(([id, entry]) => {
+        const ext = entry.ext
+        if (ext && ext.link === linkId(current.external?.links[ext.source])) {
+            items[id] = entry
+        }
     })
-    return {
-        ...state,
-        settings: { ...state.settings, providers: undefined },
-        contents: { ...state.contents, works },
-    }
+    const res: ExternalState = { links: {}, items }
+    return { ...state, external: res }
 }
