@@ -10,9 +10,8 @@ import { Shortcut, ShortcutList } from "./Shortcuts"
 import { Doc } from "./Doc"
 import moment from "moment"
 
-const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true }
 
-const withRouter = (ui: React.ReactElement) => render(<BrowserRouter future={routerFuture}>{ui}</BrowserRouter>)
+const withRouter = (ui: React.ReactElement) => render(<BrowserRouter>{ui}</BrowserRouter>)
 
 const noop = () => { }
 const noopBool = () => true

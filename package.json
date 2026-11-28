@@ -13,8 +13,6 @@
     "@types/node": "^16.11.27",
     "@types/react": "^18.0.5",
     "@types/react-dom": "^18.0.1",
-    "@types/react-router-dom": "^5.3.3",
-    "@types/uuid": "^8.3.4",
     "jest": "^30.3.0",
     "jest-environment-jsdom": "^30.3.0",
     "jest-watch-typeahead": "^3.0.1",
@@ -24,12 +22,12 @@
     "react-dom": "^18.0.0",
     "react-hotkeys": "^2.0.0",
     "react-markdown": "^8.0.3",
-    "react-router-dom": "^6.30.3",
+    "react-router-dom": "^7.18.7",
     "remark": "^14.0.2",
     "remark-gfm": "^3.0.1",
     "remark-textr": "^5.0.1",
     "typescript": "^4.6.3",
-    "uuid": "^8.3.2",
+    "uuid": "^11.1.1",
     "web-vitals": "^2.1.4"
   },
   "scripts": {
@@ -43,7 +41,27 @@
     ]
   },
   "overrides": {
-    "serialize-javascript": "^7.0.5"
+    "serialize-javascript": "^7.0.5",
+    "qs": "^6.16.2",
+    "sockjs": {
+      "uuid": "^11.1.1"
+    },
+    "test-exclude@^7.0.0": {
+      "glob": "^14.0.2",
+      "minimatch": "^11.0.1"
+    },
+    "@jest/reporters": {
+      "glob": "^14.0.2"
+    },
+    "jest-config": {
+      "glob": "^14.0.2"
+    },
+    "jest-runtime": {
+      "glob": "^14.0.2"
+    },
+    "workbox-build": {
+      "glob": "^14.0.2"
+    }
   },
   "browserslist": {
     "production": [

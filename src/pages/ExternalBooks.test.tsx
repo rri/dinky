@@ -7,7 +7,6 @@ import { Work } from "../models/Work"
 import { DisplayTheme } from "../models/DisplaySettings"
 import { icons } from "../views/Icon"
 
-const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true }
 
 const killAction = (action: () => void) => ({ icon: icons.trash, desc: "Delete this item", action })
 const backAction = { icon: icons.back, desc: "Go back", action: () => { } }
@@ -26,7 +25,7 @@ const works: Record<string, Work> = {
 }
 
 const renderDetails = (path: string, more: any = {}) => render(
-    <MemoryRouter future={routerFuture} initialEntries={[path]}>
+    <MemoryRouter initialEntries={[path]}>
         <Routes>
             <Route path="/works/:id" element={
                 <WorkDetails
@@ -109,7 +108,7 @@ describe("a linked book's details", () => {
 describe("the library", () => {
     it("lists linked books with native items, linked ones with a link to mau", () => {
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Works works={works} newWork={() => "id"} putWork={() => true} registerNewHandler={() => { }} />
             </BrowserRouter>
         )
@@ -121,7 +120,7 @@ describe("the library", () => {
     it("shows N/A for items without a title", () => {
         const noTitle = { w9: { data: "| Jane Austen", created: "2020-01-01T00:00:00Z" } }
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Works works={noTitle} newWork={() => "id"} putWork={() => true} registerNewHandler={() => { }} />
             </BrowserRouter>
         )
@@ -132,7 +131,7 @@ describe("the library", () => {
     it("shows N/A for items without authors", () => {
         const noAuthors = { w9: { data: "A blog post", created: "2020-01-01T00:00:00Z" } }
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Works works={noAuthors} newWork={() => "id"} putWork={() => true} registerNewHandler={() => { }} />
             </BrowserRouter>
         )
@@ -151,7 +150,7 @@ describe("the external providers settings", () => {
     const provider = { id: "acme", name: "Acme", icon: "acme.svg", books: 0 }
 
     const renderProfile = (more: any) => render(
-        <BrowserRouter future={routerFuture}>
+        <BrowserRouter>
             <Profile
                 settings={settings as any}
                 putRetentionSettings={() => { }}

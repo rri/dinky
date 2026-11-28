@@ -5,7 +5,6 @@ import { RemoteBook } from "../models/Provider"
 import { ReviewPlan } from "../models/ProviderSync"
 import { Work } from "../models/Work"
 
-const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true }
 
 const book = (id: string, title: string, authors: string[]): RemoteBook => ({
     id, title, authors, state: "inactive", addedAt: 0, rating: 0, notes: "",
@@ -31,7 +30,7 @@ const plan: ReviewPlan = {
 const provider = { id: "acme", name: "Acme", icon: "acme.svg", url: "https://acme.example", connected: true, pendingReview: true, books: 0 }
 
 const renderReview = (more: any = {}) => render(
-    <MemoryRouter future={routerFuture} initialEntries={["/providers/acme/review"]}>
+    <MemoryRouter initialEntries={["/providers/acme/review"]}>
         <Routes>
             <Route path="/providers/:id/review" element={
                 <ProviderReview providers={[provider]} nativeWorks={works} prepareReview={async () => plan} {...more} />
@@ -96,7 +95,7 @@ describe("reviewing a provider's library before connecting", () => {
     it("reads the library once, keeping the reader's choices when the page renders again", async () => {
         const prepareReview = jest.fn(async () => plan)
         const page = (fn: any) => (
-            <MemoryRouter future={routerFuture} initialEntries={["/providers/acme/review"]}>
+            <MemoryRouter initialEntries={["/providers/acme/review"]}>
                 <Routes>
                     <Route path="/providers/:id/review" element={
                         <ProviderReview providers={[provider]} nativeWorks={works} prepareReview={fn} />

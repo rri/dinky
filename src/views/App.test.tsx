@@ -60,7 +60,7 @@ describe("App", () => {
 
     it("renders the main components", () => {
         render(
-            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <MemoryRouter>
                 <App />
             </MemoryRouter>
         )
@@ -78,7 +78,7 @@ describe("App", () => {
 
     it("loads data from disk on mount", () => {
         render(
-            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <MemoryRouter>
                 <App />
             </MemoryRouter>
         )

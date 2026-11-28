@@ -22,9 +22,8 @@ import { Term } from "../models/Term"
 import { DisplayTheme } from "../models/DisplaySettings"
 import moment from "moment"
 
-const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true }
 
-const withRouter = (ui: React.ReactElement) => render(<BrowserRouter future={routerFuture}>{ui}</BrowserRouter>)
+const withRouter = (ui: React.ReactElement) => render(<BrowserRouter>{ui}</BrowserRouter>)
 
 const noop = () => { }
 const noopBool = () => true
@@ -377,7 +376,7 @@ describe("Help", () => {
 describe("TaskDetails", () => {
     it("renders task details when task found", () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/tasks/t1"]}>
+            <MemoryRouter initialEntries={["/tasks/t1"]}>
                 <Routes>
                     <Route path="/tasks/:id" element={
                         <TaskDetails
@@ -398,7 +397,7 @@ describe("TaskDetails", () => {
 
     it("shows not found message for missing task", () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/tasks/nonexistent"]}>
+            <MemoryRouter initialEntries={["/tasks/nonexistent"]}>
                 <Routes>
                     <Route path="/tasks/:id" element={
                         <TaskDetails
@@ -419,7 +418,7 @@ describe("TaskDetails", () => {
             "t-del": { data: "Deleted task", deleted: "2024-01-01T00:00:00Z", updated: "2024-01-01T00:00:00Z", created: "2024-01-01T00:00:00Z" },
         }
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/tasks/t-del"]}>
+            <MemoryRouter initialEntries={["/tasks/t-del"]}>
                 <Routes>
                     <Route path="/tasks/:id" element={
                         <TaskDetails
@@ -439,7 +438,7 @@ describe("TaskDetails", () => {
 describe("NoteDetails", () => {
     it("renders note details when note found", () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/notes/n1"]}>
+            <MemoryRouter initialEntries={["/notes/n1"]}>
                 <Routes>
                     <Route path="/notes/:id" element={
                         <NoteDetails
@@ -457,7 +456,7 @@ describe("NoteDetails", () => {
 
     it("shows not found message for missing note", () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/notes/nonexistent"]}>
+            <MemoryRouter initialEntries={["/notes/nonexistent"]}>
                 <Routes>
                     <Route path="/notes/:id" element={
                         <NoteDetails
@@ -477,7 +476,7 @@ describe("NoteDetails", () => {
 describe("TopicDetails", () => {
     it("renders topic details when topic found", () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/topics/tp1"]}>
+            <MemoryRouter initialEntries={["/topics/tp1"]}>
                 <Routes>
                     <Route path="/topics/:id" element={
                         <TopicDetails
@@ -505,7 +504,7 @@ describe("TopicDetails", () => {
 
     it("shows not found message for missing topic", () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/topics/nonexistent"]}>
+            <MemoryRouter initialEntries={["/topics/nonexistent"]}>
                 <Routes>
                     <Route path="/topics/:id" element={
                         <TopicDetails
@@ -533,7 +532,7 @@ describe("TopicDetails", () => {
 describe("WorkDetails", () => {
     it("renders work details when work found", () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/works/w1"]}>
+            <MemoryRouter initialEntries={["/works/w1"]}>
                 <Routes>
                     <Route path="/works/:id" element={
                         <WorkDetails
@@ -552,7 +551,7 @@ describe("WorkDetails", () => {
 
     it("shows not found message for missing work", () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={["/works/nonexistent"]}>
+            <MemoryRouter initialEntries={["/works/nonexistent"]}>
                 <Routes>
                     <Route path="/works/:id" element={
                         <WorkDetails

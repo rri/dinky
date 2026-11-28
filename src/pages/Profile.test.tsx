@@ -4,7 +4,6 @@ import { BrowserRouter } from "react-router-dom"
 import { Profile } from "./Profile"
 import { DisplayTheme } from "../models/DisplaySettings"
 
-const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true }
 
 const defaultSettings = {
     storage: { 
@@ -22,7 +21,7 @@ const noopHandler = (h: any) => {}
 describe("Profile", () => {
     it("renders all sections", () => {
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Profile
                     settings={defaultSettings as any}
                     putRetentionSettings={noop}
@@ -45,7 +44,7 @@ describe("Profile", () => {
     it("calls putRetentionSettings when retention period changes", () => {
         const putRetentionSettings = jest.fn()
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Profile
                     settings={defaultSettings as any}
                     putRetentionSettings={putRetentionSettings}
@@ -70,7 +69,7 @@ describe("Profile", () => {
     it("calls putDisplaySettings when theme changes", () => {
         const putDisplaySettings = jest.fn()
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Profile
                     settings={defaultSettings as any}
                     putRetentionSettings={noop}
@@ -92,7 +91,7 @@ describe("Profile", () => {
     it("calls putStorageSettings when S3 bucket changes", () => {
         const putStorageSettings = jest.fn()
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Profile
                     settings={defaultSettings as any}
                     putRetentionSettings={noop}
@@ -114,7 +113,7 @@ describe("Profile", () => {
     it("calls sync when Sync button is clicked", () => {
         const sync = jest.fn()
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Profile
                     settings={defaultSettings as any}
                     putRetentionSettings={noop}
@@ -138,7 +137,7 @@ describe("Profile", () => {
     it("calls exportData when Export button is clicked", () => {
         const exportData = jest.fn()
         render(
-            <BrowserRouter future={routerFuture}>
+            <BrowserRouter>
                 <Profile
                     settings={defaultSettings as any}
                     putRetentionSettings={noop}
@@ -159,7 +158,7 @@ describe("Profile", () => {
     describe("number settings", () => {
         const renderProfile = (putRetentionSettings = jest.fn(), putStorageSettings = jest.fn()) => {
             render(
-                <BrowserRouter future={routerFuture}>
+                <BrowserRouter>
                     <Profile
                         settings={{ ...defaultSettings, storage: { ...defaultSettings.storage, periodMinutes: 15 } } as any}
                         putRetentionSettings={putRetentionSettings}

@@ -8,7 +8,6 @@ jest.mock("uuid", () => ({
     v4: jest.fn(() => "mock-uuid"),
 }))
 
-const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true }
 
 const mockItem = {
     id: "item-1",
@@ -23,7 +22,7 @@ const mockActions = [
 describe("ViewItem", () => {
     it("renders item content in read mode", () => {
         render(
-            <MemoryRouter future={routerFuture}>
+            <MemoryRouter>
                 <ViewItem
                     slug="tasks"
                     item={mockItem as any}
@@ -37,7 +36,7 @@ describe("ViewItem", () => {
 
     it("switches to edit mode on click", () => {
         render(
-            <MemoryRouter future={routerFuture}>
+            <MemoryRouter>
                 <ViewItem
                     slug="tasks"
                     item={mockItem as any}
@@ -54,7 +53,7 @@ describe("ViewItem", () => {
     it("calls putTask on blur with new content", () => {
         const putTask = jest.fn(() => true)
         render(
-            <MemoryRouter future={routerFuture}>
+            <MemoryRouter>
                 <ViewItem
                     slug="tasks"
                     item={mockItem as any}
@@ -75,7 +74,7 @@ describe("ViewItem", () => {
     it("handles enter key to save in oneline mode", () => {
         const putTask = jest.fn(() => true)
         render(
-            <MemoryRouter future={routerFuture}>
+            <MemoryRouter>
                 <ViewItem
                     slug="tasks"
                     item={mockItem as any}
@@ -97,7 +96,7 @@ describe("ViewItem", () => {
     it("handles escape key to cancel/save", () => {
         const putTask = jest.fn(() => true)
         render(
-            <MemoryRouter future={routerFuture}>
+            <MemoryRouter>
                 <ViewItem
                     slug="tasks"
                     item={mockItem as any}
@@ -121,7 +120,7 @@ describe("ViewItem", () => {
             data: "Title | Bit 1 ; Bit 2",
         }
         render(
-            <MemoryRouter future={routerFuture}>
+            <MemoryRouter>
                 <ViewItem
                     slug="works"
                     item={itemWithMetadata as any}
@@ -141,7 +140,7 @@ describe("ViewItem", () => {
     it("calls details callback on click when readonly", () => {
         const details = jest.fn()
         render(
-            <MemoryRouter future={routerFuture}>
+            <MemoryRouter>
                 <ViewItem
                     slug="tasks"
                     item={mockItem as any}

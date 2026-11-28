@@ -71,7 +71,7 @@ Status legend: ✅ mitigated in this review · ☑️ already mitigated · ⚠�
 | TM-2 | **Malformed / hostile records** from imports or the bucket: non-string `data` crashing rendering, `__proto__`/`constructor` IDs, invalid dates, bogus fields. | ✅ `Sanitize.tsx` validates every item against its content type's schema (`Schema.tsx`; model types are derived from the same schemas, so validation follows the models automatically), drops device-local fields such as `unsynced`, validates retention and theme, and rejects prototype-polluting keys. |
 | TM-3 | **Retention tampering**: an event or file setting `periodDays` to `NaN`/negative makes `purgeDeleted` delete every item in the trash. | ✅ Retention values are validated on input (UI and sanitizer) and `purgeDeleted` falls back to 30 days for invalid values. |
 | TM-4 | **Supply-chain compromise in CI** (T3): AWS credentials were configured *before* `npm install`, so any dependency's install script could deploy to the site bucket. `npm install` did not enforce the lockfile. | ✅ Workflow split into a credential-less `build` job (`npm ci`, tests, build) and a `deploy` job that only downloads the artifact and holds `id-token: write`. Deprecated action versions upgraded. 📋 Pin actions to commit SHAs; restrict the `Builder` role's trust policy to `repo:rri/dinky:ref:refs/heads/main` and its permissions to the site bucket + the one distribution. |
-| TM-5 | **Vulnerable dependencies.** | ✅ `npm audit fix` cleared all critical/high advisories (all were in build/dev tooling). ⚠️ 34 moderate/low remain that need major upgrades (`react-router` 7, `uuid` 11, webpack-dev-server tooling). 📋 Enable Dependabot security updates. |
+| TM-5 | **Vulnerable dependencies.** | ✅ `npm audit` reports none. Runtime: `react-router-dom` upgraded to 7 (open redirect via a backslash in `<Link>`/`useNavigate`, GHSA-wrjc-x8rr-h8h6; dinky's `Link` already treated `/\` as external) and `uuid` to 11 (bounds check in v3/v5/v6, unused here). Build/dev tooling: `overrides` in `package.json` pin patched `qs`, `glob` and `minimatch` (DoS advisories) for the packages that pulled in affected versions (Jest's `test-exclude`, `@jest/reporters`, `jest-config`, `jest-runtime`, `workbox-build`), and `sockjs`'s `uuid`. 📋 Keep Dependabot security updates on; revisit the scoped overrides when Jest and Workbox release with patched dependencies. |
 
 ### Information disclosure
 
@@ -137,7 +137,6 @@ Covered in the bug list below (B1, B3, B4, B5).
 ### Known issues not fixed
 
 - **Edits made while a full sync is in flight can be overwritten** in memory: `cloudSyncData` replaces state with a merge computed from the snapshot taken when the sync started. Fixing this needs a merge-on-commit redesign of the sync pipeline.
-- Moderate dependency advisories requiring major upgrades (TM-5).
 
 ## 6. Recommended follow-ups (outside this repo)
 

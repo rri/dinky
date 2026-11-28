@@ -17,9 +17,8 @@ import { Enriched } from "./Enriched"
 import { LastSynced, LastSyncedDateTime } from "./LastSynced"
 import { Setting, SettingList, OptionSetting } from "./Settings"
 
-const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true }
 
-const withRouter = (ui: React.ReactElement) => render(<BrowserRouter future={routerFuture}>{ui}</BrowserRouter>)
+const withRouter = (ui: React.ReactElement) => render(<BrowserRouter>{ui}</BrowserRouter>)
 
 describe("Wrapper", () => {
     it("renders children with row layout", () => {

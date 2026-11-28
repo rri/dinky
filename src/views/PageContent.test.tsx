@@ -13,7 +13,6 @@ const noopBool = () => true
 const noopStr = () => "id"
 const noopHandler = (h: (evt?: KeyboardEvent) => void) => { }
 
-const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true }
 
 const defaultSettings = {
     storage: { registry: { enabled: false, events: {} } },
@@ -74,7 +73,7 @@ afterEach(() => {
 async function renderPageContent(route: string, props = defaultProps) {
     await act(async () => {
         render(
-            <MemoryRouter future={routerFuture} initialEntries={[route]}>
+            <MemoryRouter initialEntries={[route]}>
                 <PageContent {...props} />
             </MemoryRouter>
         )
