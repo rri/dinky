@@ -22,7 +22,7 @@ import { AppState } from "./AppState"
 import { applyFields, BookFields, Ext, ExternalWork, fieldsOfRemote, fieldsOfWork, isExternal, parseWorkData, sameFields, sameValue, sameWork, sanitizeRemoteBook, unlinked } from "./ExternalBook"
 import { findDuplicates, normalizeTitle, surname } from "./Match"
 import { BookEdits, ProviderAdapter, ProviderConnection, ProviderError, ReadingState, RemoteBook } from "./Provider"
-import { isLinked, linkId, ProviderLink } from "./ProviderLink"
+import { isLinked, isStaleLink, linkId, ProviderLink } from "./ProviderLink"
 import { storage, STORE_BOOKS, STORE_SETTINGS } from "./Storage"
 import { SyncPartner } from "./Store"
 import { Work } from "./Work"
@@ -193,7 +193,10 @@ export class ProviderSync implements SyncPartner {
         const connection = await this.adapter.finishConnect(search)
         await this.loading
         this.hooks.ready && await this.hooks.ready()
-        const link = this.hooks.link()
+        // Catch up with the cloud first, so that a link made on another
+        // device is joined, rather than a second one started.
+        await this.hooks.publish(false)
+        const link = (await this.hooks.latest()).settings.providers?.[this.adapter.id]
         if (isLinked(link)) {
             if (link.account && connection.username && link.account !== connection.username) {
                 await this.adapter.revoke(connection)
@@ -221,11 +224,18 @@ export class ProviderSync implements SyncPartner {
     // Links the library with the links the reader settled on (book ID →
     // native item ID): linked items take the provider's version, the other
     // books become items, and syncing starts. Native items whose suggested
-    // link the reader undid (`separate`) are never linked automatically.
-    async completeReview(plan: ReviewPlan, links: Record<string, string>, separate: string[]) {
+    // link the reader undid (`separate`) are never linked automatically. If
+    // another device linked the library meanwhile, this device joins that
+    // link instead (and the review is set aside): returns false then.
+    async completeReview(plan: ReviewPlan, links: Record<string, string>, separate: string[]): Promise<boolean> {
+        await this.hooks.publish(false)
         const latest = await this.hooks.latest()
         const works = latest.contents.works || {}
         const prev = latest.settings.providers?.[this.adapter.id]
+        if (isLinked(prev)) {
+            await this.setAndSave({ ...this.device, pendingReview: false })
+            return false
+        }
         const linked = new Date().toISOString()
         const updates: Record<string, Work> = {}
         plan.books.forEach(book => {
@@ -243,6 +253,7 @@ export class ProviderSync implements SyncPartner {
         this.hooks.putWorks(updates)
         await this.setAndSave({ ...this.device, pendingReview: false })
         await this.hooks.publish(true)
+        return true
     }
 
     // Unlinks the library (on every device): leaves a tombstone on the link,
@@ -256,7 +267,7 @@ export class ProviderSync implements SyncPartner {
             this.hooks.putLink({ ...link, unlinked: now, updated: now })
         }
         const latest = await this.hooks.latest()
-        const changed = this.tidy(latest, undefined)
+        const changed = this.tidy(latest, { unlinked: new Date().toISOString() })
         await this.endConnection()
         await this.hooks.publish(changed > BULK)
     }
@@ -297,7 +308,7 @@ export class ProviderSync implements SyncPartner {
         return this.exclusive("sync", async () => {
             const latest = await this.hooks.latest()
             const link = latest.settings.providers?.[this.adapter.id]
-            let changed = this.tidy(latest, linkId(link))
+            let changed = this.tidy(latest, link)
             if (!isLinked(link)) {
                 // Unlinked (on another device): this device's connection goes too.
                 if (this.device.connection && !this.device.pendingReview) {
@@ -357,15 +368,15 @@ export class ProviderSync implements SyncPartner {
         return { ...item, ext: { source: this.adapter.id, id: book.id, origin, link, base }, updated: new Date().toISOString() }
     }
 
-    // Unlinks items linked to anything but the current link (`current`):
-    // after unlinking, or a link made elsewhere meanwhile. Items that came
+    // Unlinks items of a link that is over (see isStaleLink): after
+    // unlinking, or when a newer link was made elsewhere. Items that came
     // from the provider go (to the trash); the others stay, as native items.
     // Returns how many items changed.
-    private tidy(latest: AppState, current: string | undefined): number {
+    private tidy(latest: AppState, link: ProviderLink | undefined): number {
         const updates: Record<string, Work> = {}
         const now = new Date().toISOString()
         Object.entries(latest.contents.works || {}).forEach(([id, work]) => {
-            if (work.ext?.source !== this.adapter.id || work.ext.link === current) {
+            if (work.ext?.source !== this.adapter.id || !isStaleLink(work.ext.link, link)) {
                 return
             }
             updates[id] = work.ext.origin === "provider"

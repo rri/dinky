@@ -26,9 +26,29 @@ export interface ProviderLink {
 // The links, by provider.
 export type ProviderLinks = Record<string, ProviderLink>
 
+// A time as milliseconds (dates may come in any format Date.parse takes, so
+// they are compared as times, never as text).
+export const timeOf = (val?: string): number => {
+    const t = val ? Date.parse(val) : NaN
+    return Number.isNaN(t) ? -Infinity : t
+}
+
 // Whether the link is live (linked, and not unlinked since).
 export const isLinked = (link?: ProviderLink): link is ProviderLink & { linked: string } =>
-    !!link?.linked && (!link.unlinked || link.unlinked < link.linked)
+    !!link?.linked && (!link.unlinked || timeOf(link.unlinked) < timeOf(link.linked))
+
+// Whether an item linked by `itemLink` belongs to a link that is over: an
+// older link than the current one, or one made before the library was
+// unlinked. An item from a newer link than this device knows of (its link
+// record hasn't arrived yet) is left alone, as is everything when the
+// device knows of no link at all.
+export const isStaleLink = (itemLink: string, link?: ProviderLink): boolean => {
+    const item = timeOf(itemLink)
+    if (isLinked(link)) {
+        return item < timeOf(link.linked)
+    }
+    return !!link?.unlinked && item <= timeOf(link.unlinked)
+}
 
 // The current link's ID, if any.
 export const linkId = (link?: ProviderLink): string | undefined =>
@@ -69,7 +89,7 @@ export const mergeLinks = (curr?: ProviderLinks, next?: ProviderLinks): Provider
     const res: ProviderLinks = { ...curr }
     Object.entries(next || {}).forEach(([id, link]) => {
         const mine = res[id]
-        if (!mine || !mine.updated || (link.updated && mine.updated < link.updated)) {
+        if (!mine || !mine.updated || (link.updated && timeOf(mine.updated) < timeOf(link.updated))) {
             res[id] = link
         }
     })

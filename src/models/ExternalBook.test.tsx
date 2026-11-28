@@ -1,6 +1,8 @@
 import { findDuplicates, matchScore, normalizeTitle, parseWorkData, surname, withoutNotes } from "./Match"
 import { applyFields, bookData, Ext, fieldsOfWork, isExt, sameWork, sanitizeRemoteBook, stateOfWork, unlinked } from "./ExternalBook"
-import { sanitizeContentItem } from "./Sanitize"
+import { sanitizeContentItem, sanitizeImport } from "./Sanitize"
+import { isLinked, isStaleLink } from "./ProviderLink"
+import { empty } from "./AppState"
 import { Work } from "./Work"
 
 const book = (title: string, authors: string[], more: { native?: { id: string } } = {}) => ({ title, authors, ...more })
@@ -137,5 +139,46 @@ describe("linked library items", () => {
         expect(sameWork({ data: "a", ext, rating: 1 }, { rating: 1, ext: { ...ext }, data: "a", updated: "later" })).toBe(true)
         expect(sameWork({ data: "a" }, { data: "a", rating: undefined })).toBe(true)
         expect(sameWork({ data: "a" }, { data: "b" })).toBe(false)
+    })
+})
+
+describe("links", () => {
+    it("compare their times as times, whatever the date format", () => {
+        expect(isLinked({ linked: "2026-01-02T00:00:00.000Z", unlinked: "2026-01-01T00:00:00Z" })).toBe(true)
+        // As text, "Thu, 01 Jan" < "2026-..." would say otherwise.
+        expect(isLinked({ linked: "2026-01-02T00:00:00.000Z", unlinked: "Thu, 01 Jan 2027 00:00:00 GMT" })).toBe(false)
+    })
+
+    it("tell items of a link that is over from those of a newer one", () => {
+        const link = { linked: "2026-02-01T00:00:00.000Z" }
+        expect(isStaleLink("2026-01-01T00:00:00.000Z", link)).toBe(true)
+        expect(isStaleLink("2026-02-01T00:00:00.000Z", link)).toBe(false)
+        expect(isStaleLink("2026-03-01T00:00:00.000Z", link)).toBe(false)
+        const unlinkedLib = { linked: "2026-02-01T00:00:00.000Z", unlinked: "2026-02-10T00:00:00.000Z" }
+        expect(isStaleLink("2026-02-01T00:00:00.000Z", unlinkedLib)).toBe(true)
+        expect(isStaleLink("2026-03-01T00:00:00.000Z", unlinkedLib)).toBe(false)
+        expect(isStaleLink("2026-02-01T00:00:00.000Z", undefined)).toBe(false)
+    })
+})
+
+describe("imports", () => {
+    const current = empty()
+    current.settings.providers = { acme: { linked: "2026-02-01T00:00:00.000Z", updated: "2026-02-01T00:00:00.000Z" } }
+
+    it("never bring in links to providers, and unlink items of any other link", () => {
+        const file = {
+            settings: { providers: { acme: { linked: "2099-01-01T00:00:00.000Z", updated: "2099-01-01T00:00:00.000Z" } } },
+            contents: {
+                works: {
+                    mine: { data: "Emma", rating: 4, ext: { source: "acme", id: "b1", origin: "native", link: "2026-02-01T00:00:00.000Z" } },
+                    crafted: { data: "Ulysses", deleted: "2026-01-01T00:00:00Z", ext: { source: "acme", id: "b2", origin: "provider", link: "2099-01-01T00:00:00.000Z" } },
+                },
+            },
+        }
+        const res = sanitizeImport(file, current)
+        expect(res.settings.providers).toBeUndefined()
+        // Restoring this library's own backup keeps its links.
+        expect(res.contents.works!.mine.ext).toBeDefined()
+        expect(res.contents.works!.crafted).toEqual({ data: "Ulysses", deleted: "2026-01-01T00:00:00Z" })
     })
 })

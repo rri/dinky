@@ -6,7 +6,8 @@ import { InferFields, Schema } from "./Schema"
 import { TaskFields } from "./Task"
 import { TopicFields } from "./Topic"
 import { WorkFields } from "./Work"
-import { sanitizeLinks } from "./ProviderLink"
+import { linkId, sanitizeLinks } from "./ProviderLink"
+import { unlinked } from "./ExternalBook"
 
 // Data that crosses a trust boundary (imported files, the cloud data object
 // and cloud events) is validated here before it is merged into local state.
@@ -108,4 +109,26 @@ export const sanitizeState = (raw: unknown): AppState => {
             works: sanitizeRecords(WorkFields, contents.works),
         },
     } as AppState)
+}
+
+// Data from an imported file (validated as any outside data), for the
+// library `current`. Like the storage settings, links to external providers
+// are never taken from a file: a crafted one could otherwise make a device
+// signed in to a provider edit or delete books there. Items linked to a
+// provider's book stay linked only if they belong to this library's current
+// link (restoring its own backup); others come in as native items.
+export const sanitizeImport = (raw: unknown, current: AppState): AppState => {
+    const state = sanitizeState(raw)
+    const works: Record<string, any> = {}
+    Object.entries(state.contents.works || {}).forEach(([id, work]) => {
+        const ext = work.ext
+        works[id] = !ext || ext.link === linkId(current.settings.providers?.[ext.source])
+            ? work
+            : unlinked(work)
+    })
+    return {
+        ...state,
+        settings: { ...state.settings, providers: undefined },
+        contents: { ...state.contents, works },
+    }
 }

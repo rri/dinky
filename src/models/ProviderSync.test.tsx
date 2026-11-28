@@ -115,7 +115,7 @@ class FakeProvider implements ProviderAdapter {
 // A device: its app state (items and the synced link), and a ProviderSync.
 // Devices sharing a `box` stand for devices whose cloud sync has caught up
 // with each other.
-const device = (provider: FakeProvider, shared?: { state: AppState }) => {
+const device = (provider: FakeProvider, shared?: { state: AppState }, onPublish?: (box: { state: AppState }) => void) => {
     const box = shared || { state: empty() }
     const notes: string[] = []
     const published: boolean[] = []
@@ -131,7 +131,10 @@ const device = (provider: FakeProvider, shared?: { state: AppState }) => {
         putLink: link => {
             box.state = { ...box.state, settings: { ...box.state.settings, providers: { ...box.state.settings.providers, [provider.id]: link } } }
         },
-        publish: async bulk => { published.push(bulk) },
+        publish: async bulk => {
+            published.push(bulk)
+            onPublish && onPublish(box)
+        },
     })
     return {
         sync, notes, published, box,
@@ -196,7 +199,9 @@ describe("ProviderSync", () => {
             expect(d.link()).toMatchObject({ account: "reader" })
             expect(extOf(works.w1).link).toBe(d.link()!.linked)
             expect(d.sync.isConnected()).toBe(true)
-            expect(d.published).toEqual([true])
+            // Caught up with the cloud on signing in and finishing; then
+            // published the linked library as one upload.
+            expect(d.published).toEqual([false, false, true])
         })
 
         it("lets another device join a linked library, as the same account, without a review", async () => {
@@ -211,6 +216,47 @@ describe("ProviderSync", () => {
             const c = device(provider, { state: a.box.state })
             await expect(c.sync.finishConnect("?code=x")).rejects.toThrow("This library is linked to Acme as @reader")
             expect(c.device().connection).toBeUndefined()
+        })
+    })
+
+    describe("with another device linking at the same time", () => {
+        it("joins a link the cloud brings on signing in, instead of starting a second one", async () => {
+            provider.books = { b1: remote("b1", "Emma", ["Jane Austen"]) }
+            const a = await linked(device(provider))
+            // b hasn't synced with the cloud yet: it does so on signing in.
+            const b = device(provider, undefined, box => { box.state = a.box.state })
+            await b.sync.finishConnect("?code=x")
+            expect(b.device().pendingReview).toBeFalsy()
+            expect(b.sync.isConnected()).toBe(true)
+        })
+
+        it("joins a link made while its review was open", async () => {
+            provider.books = { b1: remote("b1", "Emma", ["Jane Austen"]) }
+            let a: ReturnType<typeof device> | undefined
+            // b's cloud sync brings whatever a has.
+            const b = device(provider, undefined, box => { a && (box.state = a.box.state) })
+            b.setWorks({ w1: { data: "Emma | Jane Austen" } })
+            await b.sync.finishConnect("?code=x")
+            expect(b.device().pendingReview).toBe(true)
+            const plan = await b.sync.prepareReview()
+            // Meanwhile, a links the library.
+            a = await linked(device(provider, { state: b.box.state }))
+            const linkedHere = await b.sync.completeReview(plan, plan.suggested, [])
+            expect(linkedHere).toBe(false)
+            // b joined a's link rather than starting a second one.
+            expect(b.link()!.linked).toBe(a.link()!.linked)
+            expect(b.device().pendingReview).toBe(false)
+            expect(b.sync.isConnected()).toBe(true)
+        })
+
+        it("leaves alone items of a newer link than it knows of (their link record is on its way)", async () => {
+            provider.books = { b1: remote("b1", "Emma", ["Jane Austen"]) }
+            const a = await linked(device(provider))
+            const newer = new Date(Date.parse(a.link()!.linked!) + 60_000).toISOString()
+            a.edit("w9", { data: "Piranesi | Susanna Clarke", ext: { source: "acme", id: "b9", origin: "provider", link: newer } })
+            await a.sync.sync()
+            expect(a.works().w9.ext).toBeDefined()
+            expect(a.works().w9.deleted).toBeUndefined()
         })
     })
 

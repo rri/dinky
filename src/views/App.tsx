@@ -14,7 +14,7 @@ import { DisplaySettings, DisplayTheme } from "../models/DisplaySettings"
 import { RetentionSettings } from "../models/RetentionSettings"
 import { StorageSettings } from "../models/StorageSettings"
 import { Term } from "../models/Term"
-import { sanitizeState } from "../models/Sanitize"
+import { sanitizeImport } from "../models/Sanitize"
 import { ProviderDevice, ProviderSync, ReviewPlan } from "../models/ProviderSync"
 import { isExternal, parseWorkData } from "../models/ExternalBook"
 import { isLinked, linkId } from "../models/ProviderLink"
@@ -334,8 +334,10 @@ export function App() {
     const completeReview = (source: string, plan: ReviewPlan, links: Record<string, string>, separate: string[]) => {
         const sync = syncFor(source)
         sync?.completeReview(plan, links, separate)
-            .then(() => {
-                notify(`Connected to ${sync.name}!`)
+            .then(linkedHere => {
+                notify(linkedHere
+                    ? `Connected to ${sync.name}!`
+                    : `Connected to ${sync.name}: your library was linked on another device meanwhile, so nothing was merged here.`)
                 navigate("/works")
             })
             .catch(e => notify(`Connecting to ${sync.name} failed: ` + (e?.message || "unexpected error")))
@@ -398,7 +400,7 @@ export function App() {
                     reader.onload = (evt) => {
                         if (evt.target && evt.target.result) {
                             try {
-                                const toImport = sanitizeState(JSON.parse(evt.target.result.toString()))
+                                const toImport = sanitizeImport(JSON.parse(evt.target.result.toString()), dataRef.current)
                                 store.loadFromData(toImport)
                             } catch (e) {
                                 notify("File contents could not be read!")
