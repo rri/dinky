@@ -124,6 +124,28 @@ You may configure the app to synchronize automatically on a periodic basis. You 
 
 It is easy to forget to synchronize manually after adding or updating items. To make your life easier, you can turn on this setting on the [profile](/profile/#cloud-sync) page. When this setting is turned on, updates are individually posted to the cloud as *events*, and these events are automatically merged during manual or automatic synchronization on any device. Of course, updates will not be posted if the device is offline or the Internet is otherwise unavailable, but in such cases, you can still fall back to full synchronization at a later point.
 
+# External Providers
+
+If you keep track of your reading on [mau](https://maubooks.org), you can use your mau library as your library here. On the [profile](/profile/#external-providers) page, under **External Providers**, choose **Sign in** next to **Link your mau account**: you sign in to mau, which asks you to allow **dinky.dev** to read and change the books in your mau library (including their reading state, ratings and private notes) and to search its catalog.
+
+Before anything is merged, you see what linking will do: the books that look like the same book in both libraries (by title and authors, give or take spelling, punctuation and notes in brackets), the ones only here, and the ones only in mau. Under **Merge by hand**, pick a book only here and one only there (in mau) that are the same, and merge them; under **In both libraries**, keep separate any suggested pair that isn't the same book. Merged books show as mau's copy. Nothing changes until you choose **Merge & Finish** (or **Cancel**).
+
+Linking is for your whole library: with cloud sync, your other devices get your mau books too. Each device signs in to mau on its own (choose **Sign in** on its profile page; it joins the linked library without another review). Until it does, you can still use and change your books on that device; each change reminds you that "mau is disconnected", and reaches mau once a device that is signed in syncs.
+
+Books from mau show in your library alongside your other items, each with a link to view it on mau, and you use them just the same way:
+
+- New items you add to your library are added to mau: from mau's catalog when it has the book (by title and author), otherwise as books entered by hand, private to you. A book without an author, or without a title, is recorded on mau with "N/A" in its place (as such items show here).
+- Editing an item's title or authors changes them on mau (only for you, as with **Edit details** on mau). If an item was changed both here and on mau since the last sync, the change made here wins.
+- Deleting a book from mau removes it from mau, for good, with its ratings, notes and reading history there (you're asked first), at the next sync. Like any deleted item, it stays in your trash for the usual retention period (restoring it brings it back as an item of your own). A book you remove on mau itself goes to your trash here the same way.
+- Adding a book to today's reading starts reading it on mau, and removing it pauses it. Books you're reading on mau are on today's reading. Marking a book as done finishes it on mau, and re-opening a finished book starts reading it again.
+- A book's details show its rating and private notes (as on mau) instead of reminders, since books can't be scheduled ahead on mau.
+
+Changes go to cloud sync first, then to mau, using the same **Sync on Page Load**, **Auto Sync** and **Auto Push Items** settings (below); each sync also picks up changes made on mau itself. You can use mau with or without cloud sync.
+
+If you **Disconnect** (on any device), your library is unlinked on all your devices. The books from mau no longer show (they stay on mau), the items you had before stay, as do books you added while linked, and merged items stay as you last saw them: with mau's title and authors, and their reading state (such as finished). Ratings and private notes stay on mau only.
+
+Your mau books, with their ratings and private notes, are part of your library: they are included in exported files and synced to your bucket like your other items. Your mau sign-in isn't: it stays on each device, and you can end it from mau's settings (Access Tokens) at any time.
+
 # Retention Period
 
 You may specify a retention period (default: 30 days) on the [profile](/profile/#manage-your-data) page. Deleted items are retained in storage (but not directly visible to the user) for the period configured here, after which they are automatically purged on a best-effort basis. Currently, unfortunately, you cannot restore deleted-but-not-yet-purged items without hacking into your data files.

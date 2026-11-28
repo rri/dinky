@@ -1,4 +1,5 @@
-import { AppState, empty, mergeData, purgeDeleted, mergeDisplaySettings, mergeRetentionSettings, mergeStorageSettings } from "./AppState"
+import { AppState, empty, mergeData, purgeDeleted, mergeDisplaySettings, mergeProviderLinks, mergeRetentionSettings, mergeStorageSettings } from "./AppState"
+import { ProviderLinks, sanitizeLinks } from "./ProviderLink"
 import { Cloud } from "./Cloud"
 import { DisplaySettings } from "./DisplaySettings"
 import { RetentionSettings } from "./RetentionSettings"
@@ -49,6 +50,26 @@ const CONTENT_PATHS: Partial<Record<ItemPath, "tasks" | "topics" | "notes" | "wo
     "contents.works": "works",
 }
 
+// Another source that syncs after the cloud (S3) sync does, such as an
+// external provider's library: with the same preferences (sync on load, auto
+// sync, auto push items), in its own queue. The cloud sync runs first and on
+// its own, so a partner always works from what the cloud has settled.
+export interface SyncPartner {
+    // Whether this device can sync with the partner.
+    isConnected(): boolean,
+    // What to say when the library is linked but this device can't sync.
+    notice(): string | undefined,
+    // Syncs (or, when this device can't, only tidies up locally). Runs in
+    // the partner's own queue; reports its own progress and failures (and
+    // never throws).
+    sync(): Promise<void>,
+    // Sends what changed here since the last sync (auto push).
+    autoPush(): Promise<void>,
+}
+
+export const isS3Configured = (cfg?: StorageSettings): boolean =>
+    !!(cfg && cfg.s3Bucket && cfg.awsAccessKey && cfg.awsSecretKey && cfg.awsRegion)
+
 export class Store {
 
     private setData: (value: React.SetStateAction<AppState>) => void
@@ -61,6 +82,12 @@ export class Store {
     // running are collapsed into a single follow-up sync.
     private syncing = false
     private pendingSync?: { fullSync: boolean }
+
+    private partners: SyncPartner[] = []
+
+    // Settled once the data has been loaded from disk (see loadFromDisk).
+    private markLoaded: () => void = () => { }
+    readonly loaded: Promise<void> = new Promise(resolve => this.markLoaded = resolve)
 
     constructor(setData: (value: React.SetStateAction<AppState>) => void, notify: (note?: string) => void) {
         this.setData = setData
@@ -78,10 +105,7 @@ export class Store {
             this.withLatestState(latest => {
                 const cfg = latest.settings.storage
                 if (cfg && cfg.syncOnLoad
-                    && cfg.s3Bucket
-                    && cfg.awsAccessKey
-                    && cfg.awsSecretKey
-                    && cfg.awsRegion) {
+                    && (isS3Configured(cfg) || this.partners.some(p => p.isConnected()))) {
                     this.cloudSyncData(latest)
                 }
                 // otherwise not set up for cloud sync, return silently
@@ -118,6 +142,15 @@ export class Store {
         })
     }
 
+    setPartners(partners: SyncPartner[]) {
+        this.partners = partners
+    }
+
+    // The latest state.
+    latest(): Promise<AppState> {
+        return new Promise(resolve => this.withLatestState(resolve))
+    }
+
     loadFromData(data: AppState) {
         this.setData(prev => {
             const updated = mergeData(prev, data, false, true)
@@ -127,10 +160,19 @@ export class Store {
     }
 
     async loadFromDisk() {
+        try {
+            await this.loadFromDiskOnce()
+        } finally {
+            this.markLoaded()
+        }
+    }
+
+    private async loadFromDiskOnce() {
         // 1. Try to load from new granular stores
         const storageSettings = await storage.get(STORE_SETTINGS, "storage")
         const retentionSettings = await storage.get(STORE_SETTINGS, "retention")
         const displaySettings = await storage.get(STORE_SETTINGS, "display")
+        const providerLinks = await storage.get(STORE_SETTINGS, "providers")
 
         // Backward compatibility for "all" key in STORE_SETTINGS
         const allSettings = await storage.get(STORE_SETTINGS, "all")
@@ -146,6 +188,7 @@ export class Store {
                     storage: storageSettings,
                     retention: retentionSettings,
                     display: displaySettings,
+                    providers: sanitizeLinks(providerLinks),
                 }) as any,
                 contents: {
                     tasks: tasks as any,
@@ -257,7 +300,7 @@ export class Store {
             const pending = this.pendingSync
             this.pendingSync = undefined
             if (pending) {
-                this.withLatestState(latest => this.cloudSyncData(latest, pending.fullSync))
+                this.withLatestState(latest => this.syncS3(latest, pending.fullSync))
             }
         }
     }
@@ -266,6 +309,10 @@ export class Store {
         this.pendingSync = { fullSync: !!fullSync || !!this.pendingSync?.fullSync }
     }
 
+    // Syncs everything that is set up: the cloud (S3) and each connected
+    // partner, each in its own queue. Periodic syncs (`minDelayMinutes`)
+    // happen at most that often, and say nothing when nothing is set up;
+    // asked for otherwise, a sync with nothing set up says so.
     async cloudSyncData(data: AppState, fullSync?: boolean, minDelayMinutes?: number) {
 
         if (this.lastSyncStart !== undefined && minDelayMinutes) {
@@ -275,14 +322,46 @@ export class Store {
             }
         }
 
-        await this.runExclusive(
-            () => this.runSync(data, fullSync),
+        const s3 = isS3Configured(data.settings.storage)
+        if (!s3 && !this.partners.some(p => p.isConnected())) {
+            const notice = this.partners.map(p => p.notice()).find(n => !!n)
+            if (!minDelayMinutes) {
+                this.notify(notice || "Sync not set up!")
+            }
+            // Partners still tidy up what they can.
+            for (const partner of this.partners) {
+                await partner.sync()
+            }
+            return
+        }
+        this.lastSyncStart = Date.now()
+        // First the cloud, then the partners (in turn), each from what the
+        // cloud settled.
+        if (s3) {
+            await this.syncS3(data, fullSync)
+        }
+        for (const partner of this.partners) {
+            await partner.sync()
+        }
+    }
+
+    // Sends what partners changed to the cloud (S3 only), if it is set up: a
+    // full sync for many changes (one upload), else the usual sync.
+    async publish(bulk: boolean) {
+        const latest = await this.latest()
+        if (isS3Configured(latest.settings.storage)) {
+            await this.syncS3(latest, bulk)
+        }
+    }
+
+    private syncS3(data: AppState, fullSync?: boolean) {
+        return this.runExclusive(
+            () => this.runS3Sync(data, fullSync),
             () => this.requestFollowUpSync(fullSync))
     }
 
-    private async runSync(data: AppState, fullSync?: boolean) {
+    private async runS3Sync(data: AppState, fullSync?: boolean) {
 
-        this.lastSyncStart = Date.now()
         this.notify("Synchronizing your data...")
 
         try {
@@ -428,25 +507,31 @@ export class Store {
                 clearTimeout(this.syncTimeout)
             }
 
-            // Set new timeout to sync after 3 seconds of no updates
+            // Set new timeout to sync after 3 seconds of no updates: first to
+            // the cloud (S3, if set up), then to partners.
             const snapshot = updated
-            this.syncTimeout = setTimeout(() => {
+            this.syncTimeout = setTimeout(async () => {
                 if (!snapshot.settings.storage.autoPushItems) {
                     return
                 }
-                this.runExclusive(
-                    () => new Promise<void>(resolve => {
-                        this.cloud.pushEvents(snapshot,
-                            events,
-                            () => {
-                                this.handleItemSyncComplete(events)
-                                resolve()
-                            },
-                            () => resolve())
-                    }),
-                    // A sync is running: the events are registered, so a
-                    // follow-up sync will push them.
-                    () => this.requestFollowUpSync())
+                if (isS3Configured(snapshot.settings.storage)) {
+                    await this.runExclusive(
+                        () => new Promise<void>(resolve => {
+                            this.cloud.pushEvents(snapshot,
+                                events,
+                                () => {
+                                    this.handleItemSyncComplete(events)
+                                    resolve()
+                                },
+                                () => resolve())
+                        }),
+                        // A sync is running: the events are registered, so a
+                        // follow-up sync will push them.
+                        () => this.requestFollowUpSync())
+                }
+                for (const partner of this.partners) {
+                    await partner.autoPush()
+                }
             }, 3000)
         }
 
@@ -538,6 +623,29 @@ export class Store {
         })
     }
 
+    putProviderLinks(value: ProviderLinks) {
+        this.setData(prev => {
+            const updated = new Date().toISOString()
+            const events: Writable[] = [{ providers: value, updated, evt: v4(), path: "settings.providers" } as Writable]
+            return this.handleItemSync(events,
+                () => mergeProviderLinks(prev, value),
+                (data) => this.saveSettingsPartToDisk("providers", data.settings.providers))
+        })
+    }
+
+    // Writes several items at once (each synced like a single change).
+    putItems<T>(items: Record<string, T>, mergeItems: (state: AppState, items: Record<string, T>) => AppState, path: ItemPath) {
+        if (!Object.keys(items).length) {
+            return
+        }
+        this.setData(prev => {
+            const events: Writable[] = Object.entries(items).map(([id, item]) => ({ ...item, evt: v4(), path, id } as any))
+            return this.handleItemSync(events,
+                () => mergeItems(prev, items),
+                () => this.saveItemsToDisk(path, items))
+        })
+    }
+
     putItem<T>(id: string, item: T, mergeItem: (state: AppState, id: string, item: T) => AppState, path: ItemPath) {
         this.setData(prev => {
             const events = [{ ...item, evt: v4(), path, id }]
@@ -602,9 +710,10 @@ export class Store {
         await storage.set(STORE_SETTINGS, "storage", settings.storage)
         await storage.set(STORE_SETTINGS, "retention", settings.retention)
         await storage.set(STORE_SETTINGS, "display", settings.display)
+        settings.providers && await storage.set(STORE_SETTINGS, "providers", settings.providers)
     }
 
-    private async saveSettingsPartToDisk(part: "storage" | "retention" | "display", value: any) {
+    private async saveSettingsPartToDisk(part: "storage" | "retention" | "display" | "providers", value: any) {
         await storage.set(STORE_SETTINGS, part, value)
     }
 

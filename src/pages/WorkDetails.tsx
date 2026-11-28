@@ -5,16 +5,22 @@ import { Card } from "../views/Card"
 import { MsgBox } from "../views/MsgBox"
 import { Wrapper } from "../views/Wrapper"
 import { ViewWork } from "../views/ViewWork"
-import { Setting, SettingList } from "../views/Settings"
+import { OptionSetting, Setting, SettingList } from "../views/Settings"
 import { InfoBox } from "../views/InfoBox"
 import { fromLocalDateInput, toLocalDateInput } from "../models/Item"
+import { isExternal } from "../models/ExternalBook"
+import { ViewPrivateNotes } from "../views/ViewPrivateNotes"
 
 interface Props {
     works: Record<string, Work>,
     killAction: (action: () => void, undo?: boolean) => Action,
     backAction: Action,
     putWork: (id: string, item: Work, tombstone?: boolean) => boolean,
+    putBookRating?: (id: string, rating: number) => void,
+    putBookNotes?: (id: string, notes: string) => void,
 }
+
+const RATINGS = ["None", "★", "★★", "★★★", "★★★★", "★★★★★"]
 
 export function WorkDetails(props: Props) {
 
@@ -23,6 +29,10 @@ export function WorkDetails(props: Props) {
     const item = id ? { ...props.works[id], id } : undefined
 
     const killAction = props.killAction(() => id && item && found && props.putWork(id, item, !item?.deleted), !!item?.deleted)
+
+    // Books linked to a provider's can't be scheduled ahead (providers have no
+    // such thing); they have a rating and private notes instead.
+    const book = item && found && isExternal(item) ? item : undefined
 
     return (
         <Wrapper layout="col">
@@ -43,7 +53,24 @@ export function WorkDetails(props: Props) {
                         : <MsgBox emoji="🚫">The item you're looking for cannot be found in your library!</MsgBox>
                 }
             </Card>
-            {item && found && <Card title="Remind Me">
+            {book && <Card title="Rating">
+                <SettingList>
+                    <OptionSetting label="Your rating" values={RATINGS.map((label, rating) => ({
+                        label,
+                        checked: (book.rating ?? 0) === rating,
+                        action: () => props.putBookRating && props.putBookRating(book.id, rating),
+                    }))}></OptionSetting>
+                </SettingList>
+            </Card>}
+            {book && <Card title="Private Notes">
+                <ViewPrivateNotes
+                    key={book.id}
+                    notes={book.notes ?? ""}
+                    placeholder="Add private notes about this book..."
+                    onSave={notes => props.putBookNotes && props.putBookNotes(book.id, notes)}
+                />
+            </Card>}
+            {item && found && !book && <Card title="Remind Me">
                 <SettingList>
                     <Setting
                         label="Read this item on"

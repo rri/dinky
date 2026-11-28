@@ -8,6 +8,7 @@ import { Topic } from "./Topic"
 import { Task } from "./Task"
 import { Work } from "./Work"
 import { Creatable, Deletable, Syncable, Updatable } from "./Item"
+import { mergeLinks, ProviderLinks } from "./ProviderLink"
 
 export const DEFAULT_RETENTION_DAYS = 30
 
@@ -190,6 +191,14 @@ export const mergeDisplaySettings = (state: AppState, value: DisplaySettings): A
     })
 }
 
+export const mergeProviderLinks = (state: AppState, value: ProviderLinks): AppState => ({
+    ...state,
+    settings: {
+        ...state.settings,
+        providers: mergeLinks(state.settings.providers, value),
+    },
+})
+
 export const mergeStorageSettings = (state: AppState, value: StorageSettings): AppState => {
     return ({
         ...state,
@@ -258,6 +267,17 @@ export const mergeNote = (state: AppState, id: string, item: Note): AppState => 
     })
 }
 
+export const mergeWorks = (state: AppState, items: Record<string, Work>): AppState => ({
+    ...state,
+    contents: {
+        ...state.contents,
+        works: {
+            ...state.contents.works,
+            ...items,
+        },
+    }
+})
+
 export const mergeWork = (state: AppState, id: string, item: Work): AppState => {
     return ({
         ...state,
@@ -289,6 +309,7 @@ export const mergeData = (curr: AppState, data: AppState, forceDel?: boolean, fo
         },
         retention: mergeByUpdated(curr.settings.retention, data.settings.retention),
         display: mergeByUpdated(curr.settings.display, data.settings.display),
+        providers: mergeLinks(curr.settings.providers, data.settings.providers),
     },
     contents: {
         tasks: mergeRecords(curr.contents.tasks, data.contents.tasks, forceDel, forceSync),

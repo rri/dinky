@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom"
+import { NavLink, useNavigate } from "react-router-dom"
 import { DisplaySettings, DisplayTheme } from "../models/DisplaySettings"
 import { RetentionSettings } from "../models/RetentionSettings"
 import { Settings } from "../models/Settings"
@@ -7,9 +7,27 @@ import { Card } from "../views/Card"
 import { icons } from "../views/Icon"
 import { InfoBox } from "../views/InfoBox"
 import { LastSynced, LastSyncedDateTime } from "../views/LastSynced"
-import { ActionLink, NumberSetting, OptionSetting, Setting, SettingList } from "../views/Settings"
+import { ActionLink, NumberSetting, OptionSetting, ProviderSetting, Setting, SettingList } from "../views/Settings"
 import { Wrapper } from "../views/Wrapper"
 import { Registry } from "../models/Registry"
+// What the settings page shows about an external provider.
+export interface ProviderStatus {
+    id: string,
+    name: string,
+    icon: string,
+    // The provider's site.
+    url?: string,
+    connected: boolean,
+    needsReconnect?: boolean,
+    // Connected without allowing everything dinky does with it.
+    missingScopes?: boolean,
+    // Connected, but what is to be merged hasn't been reviewed yet.
+    pendingReview?: boolean,
+    username?: string,
+    displayName?: string,
+    lastSynced?: string,
+    books: number,
+}
 
 interface Props {
     settings: Settings,
@@ -21,7 +39,15 @@ interface Props {
     exportData: () => void,
     importData: () => void,
     sync: (fullSync?: boolean) => void,
+    providers?: ProviderStatus[],
+    connectProvider?: (id: string) => void,
+    disconnectProvider?: (id: string) => void,
 }
+
+const formatSynced = (val?: string) => val
+    ? new Date(val).toISOString().slice(0, 16).replace('T', ' ')
+    : "Never"
+
 
 export function Profile(props: Props) {
 
@@ -64,9 +90,41 @@ export function Profile(props: Props) {
     const autoPushItems = props.settings.storage.autoPushItems || false
     const registry = props.settings.storage.registry || { enabled: false, events: {} }
 
-    const lastSynced = props.settings.storage.lastSynced
-        ? new Date(props.settings.storage.lastSynced).toISOString().slice(0, 16).replace('T', ' ')
-        : "Never"
+    const lastSynced = formatSynced(props.settings.storage.lastSynced)
+
+    const navigate = useNavigate()
+    const connect = (id: string) => () => props.connectProvider && props.connectProvider(id)
+    const disconnect = (id: string) => () => props.disconnectProvider && props.disconnectProvider(id)
+
+    // The provider's name, linking to its site.
+    const named = (p: ProviderStatus) => p.url
+        ? <a href={p.url} target="_blank" rel="noopener noreferrer">{p.name}</a>
+        : <>{p.name}</>
+
+    const providerRow = (p: ProviderStatus) => {
+        const signIn = { label: "Sign in", onAction: connect(p.id) }
+        const disconnectButton = { label: "Disconnect", onAction: disconnect(p.id) }
+        if (!p.connected) {
+            return <ProviderSetting key={p.id} icon={p.icon}
+                label={<>Link your {named(p)} account</>} text={`Link your ${p.name} account`}
+                actions={[signIn]} />
+        }
+        if (p.pendingReview && !p.needsReconnect) {
+            return <ProviderSetting key={p.id} icon={p.icon}
+                label={<>Finish linking your {named(p)} account</>} text={`Finish linking your ${p.name} account`}
+                actions={[{ label: "Cancel", onAction: disconnect(p.id) }, { label: "Review", onAction: () => navigate(`/providers/${p.id}/review`) }]} />
+        }
+        if (p.needsReconnect || p.missingScopes) {
+            // The connection ended (or needs more access): sign in again.
+            return <ProviderSetting key={p.id} icon={p.icon}
+                label={<>Link your {named(p)} account</>} text={`Link your ${p.name} account`}
+                actions={[disconnectButton, signIn]} />
+        }
+        const who = p.username ? "@" + p.username : p.displayName
+        return <ProviderSetting key={p.id} icon={p.icon}
+            label={<>Connected to {named(p)}{who ? ` as ${who}` : ""}</>} text={`Connected to ${p.name}${who ? ` as ${who}` : ""}`}
+            actions={[disconnectButton]} stack={true} />
+    }
 
 
     return (
@@ -192,6 +250,14 @@ export function Profile(props: Props) {
                     />
                 </SettingList>
             </Card>
+            {
+                props.providers && props.providers.length > 0 &&
+                <Card title="External Providers" id="external-providers" collapsible={true}>
+                    <SettingList>
+                        {props.providers.map(providerRow)}
+                    </SettingList>
+                </Card>
+            }
             <Card title="Display Preferences" id="theme-preferences" collapsible={true}>
                 <SettingList>
                     <OptionSetting label="Theme" values={[

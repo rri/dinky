@@ -47,6 +47,9 @@ interface Props {
     returnURL?: string,
 }
 
+// Shown for a library item's missing title or authors.
+export const NOT_AVAILABLE = "N/A"
+
 export function ViewItem(props: Props) {
 
     let dirty = !props.item.created // Guard that ensures the update only fires once
@@ -91,14 +94,12 @@ export function ViewItem(props: Props) {
         }
     }
 
+    // An item's title and authors ("Title | Author; Author"). Without a
+    // title or any authors, "N/A" is shown, so that all items look alike.
     const formatData = (data: string): [string, string[]] => {
         const [main, xtra] = data.split(/\s*\|\s*/, 2)
-        if (xtra) {
-            const [...bits] = xtra.split(/\s*;\s*/)
-            return [main, bits]
-        } else {
-            return [main, []]
-        }
+        const bits = xtra ? xtra.split(/\s*;\s*/).filter(bit => !!bit) : []
+        return [main.trim() ? main : NOT_AVAILABLE, bits.length ? bits : [NOT_AVAILABLE]]
     }
 
     const updateItem = (update: string, more: boolean) => {

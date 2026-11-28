@@ -1,4 +1,4 @@
-import { PropsWithChildren, useState } from "react"
+import { PropsWithChildren, ReactNode, useState } from "react"
 import { Action } from "../models/Action"
 import { Button } from "./Button"
 import { Wrapper } from "./Wrapper"
@@ -7,7 +7,7 @@ import { icons } from "./Icon"
 import pluralize from "pluralize"
 
 interface Props {
-    title?: string,
+    title?: ReactNode,
     actions?: Action[],
     count?: number,
     id?: string,

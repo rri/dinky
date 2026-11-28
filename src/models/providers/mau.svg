@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- mau's icon: the brown Bengal from the logo (logo.svg), simplified so it
+     reads at 16px. Used wherever mau appears as an icon; logo.svg is the full
+     logo for branding. -->
+<rect width="512" height="512" rx="115" fill="#1E242B"/><rect x="6" y="6" width="500" height="500" rx="110" fill="none" stroke="#D89448" stroke-opacity="0.6" stroke-width="9"/><g transform="translate(256 236) scale(1.95) translate(-340 -202)"><path d="M 288 175 C 275 115, 292 88, 315 100 C 328 108, 335 135, 336 160 Z" fill="#C98238" stroke="#1E140C" stroke-width="7" stroke-linejoin="round"/>
+<path d="M 298 164 C 290 128, 300 110, 313 116 C 321 122, 325 140, 326 158 Z" fill="#D98A7C"/>
+<path d="M 392 175 C 405 115, 388 88, 365 100 C 352 108, 345 135, 344 160 Z" fill="#C98238" stroke="#1E140C" stroke-width="7" stroke-linejoin="round"/>
+<path d="M 382 164 C 390 128, 380 110, 367 116 C 359 122, 355 140, 354 158 Z" fill="#D98A7C"/>
+<ellipse cx="340" cy="202" rx="62" ry="53" fill="#C98238"/>
+<path d="M 316 170 L 326 152 L 340 168 L 354 152 L 364 170" fill="none" stroke="#1E140C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="313" cy="198" rx="20" ry="19" fill="#6D8C49" stroke="#1E140C" stroke-width="4"/><ellipse cx="313" cy="198" rx="11.0" ry="15" fill="#14110F"/><circle cx="307" cy="191" r="5.0" fill="#fff"/>
+<ellipse cx="367" cy="198" rx="20" ry="19" fill="#6D8C49" stroke="#1E140C" stroke-width="4"/><ellipse cx="367" cy="198" rx="11.0" ry="15" fill="#14110F"/><circle cx="361" cy="191" r="5.0" fill="#fff"/><ellipse cx="328" cy="231" rx="17" ry="12" fill="#F2DEC4"/><ellipse cx="352" cy="231" rx="17" ry="12" fill="#F2DEC4"/>
+<polygon points="328,216 352,216 340,229" fill="#B85642" stroke="#1E140C" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M 340 229 L 340 235 M 340 235 Q 330 242 321 237 M 340 235 Q 350 242 359 237" fill="none" stroke="#1E140C" stroke-width="4.5" stroke-linecap="round"/></g><path d="M 52 410 Q 150 388 256 432 Q 362 388 460 410 L 470 474 Q 366 454 256 488 Q 146 454 42 474 Z" fill="#8C3B2B"/>
+<path d="M 58 392 Q 156 368 256 418 L 256 468 Q 156 430 50 456 Z" fill="#F3EEE4"/>
+<path d="M 454 392 Q 356 368 256 418 L 256 468 Q 356 430 462 456 Z" fill="#F3EEE4"/>
+<path d="M 256 418 L 256 468" stroke="#D9CFBD" stroke-width="6" stroke-linecap="round"/>
+</svg>

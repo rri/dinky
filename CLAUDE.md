@@ -34,6 +34,7 @@ Each model file (e.g., `src/models/Task.tsx`) exports a `fetch*()` function that
 - `Store` class (`src/models/Store.tsx`) wraps React `useState` with immutable update helpers (`merge*` functions)
 - Data persisted to IndexedDB (with fallback/migration from localStorage) and optionally synced to S3 via `Cloud` class (`src/models/Cloud.tsx`)
 - Soft deletes with configurable retention periods
+- Optional external providers (libraries kept elsewhere, e.g. mau at https://maubooks.org). Linked books are ordinary works synced through S3, marked with `ext` (provider, book ID, origin, link ID, `base` = the version last agreed with the provider) plus `rating`/`notes` (`ExternalBook.tsx`); whether the library is linked is a synced setting with an unlink tombstone (`settings.providers`, `ProviderLink.tsx`). Signing in is per device (tokens device-local). `ProviderSync` is a `SyncPartner` of `Store` that runs after the S3 sync (sequential; also after S3 auto push): a three-way reconcile of item vs provider vs `base` (dinky wins conflicts), adds/deletes, brings in new provider books, dedupes, and tidies items of a stale/unlinked link. `Provider.tsx` defines the `ProviderAdapter` contract; `OAuth.tsx` is a generic PKCE client; the only provider-specific code is the adapter in `src/models/providers/` (e.g. `Mau.tsx`), registered in `providers/index.tsx`. Linking starts with a review (`ProviderReview` page). New synced fields are dropped by older clients' sanitizer: deploy before relying on them
 
 ### Source Layout
 

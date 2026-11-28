@@ -4,6 +4,8 @@ import { Action } from "../models/Action"
 import { Work } from "../models/Work"
 import { belongsToToday, Identifiable } from "../models/Item"
 import { Term } from "../models/Term"
+import { isExternal } from "../models/ExternalBook"
+import { providerById } from "../models/providers"
 import { icons } from "./Icon"
 import { ViewItem } from "./ViewItem"
 
@@ -30,6 +32,18 @@ export const ViewWork = memo(function ViewWork(props: Props) {
     const { id, archive, ...item } = props.item
 
     const actions: Action[] = []
+
+    // A book linked to a provider's links to its page there (which also marks
+    // it), once the provider has it.
+    if (isExternal(props.item) && props.item.ext.id) {
+        const provider = providerById(props.item.ext.source)
+        const bookId = props.item.ext.id
+        provider && actions.push({
+            icon: icons.external,
+            desc: `View on ${provider.url}`,
+            action: () => window.open(provider.bookUrl(bookId), "_blank", "noopener,noreferrer"),
+        })
+    }
 
     const today = belongsToToday(props.item)
     const reminder =
@@ -99,5 +113,6 @@ export const ViewWork = memo(function ViewWork(props: Props) {
         prevProps.item.archive === nextProps.item.archive &&
         prevProps.item.progress === nextProps.item.progress &&
         prevProps.item.today === nextProps.item.today &&
+        prevProps.item.ext?.id === nextProps.item.ext?.id &&
         prevProps.readonly === nextProps.readonly
 })

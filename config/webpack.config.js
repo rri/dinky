@@ -52,17 +52,23 @@ const shouldInlineRuntimeChunk = process.env.INLINE_RUNTIME_CHUNK === 'true';
 
 // Content Security Policy for production builds. Scripts may only be loaded
 // from the app's own origin, and network requests may only go to the app
-// itself and to AWS (S3) for cloud sync. Images are allowed from any HTTPS
+// itself, to AWS (S3) for cloud sync, and to external providers. Images are allowed from any HTTPS
 // source because notes may embed images via Markdown.
 // NOTE: frame-ancestors cannot be set via a <meta> tag; set it (and other
 // security headers) via a CloudFront response headers policy.
+// External providers a reader's library can be connected to (see
+// src/models/providers/); their APIs are called directly from the browser.
+const providerOrigins = [
+  process.env.REACT_APP_MAU_URL || 'https://maubooks.org',
+].map(url => new URL(url).origin).join(' ');
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.amazonaws.com https://*.amazonaws.com.cn",
+  `connect-src 'self' https://*.amazonaws.com https://*.amazonaws.com.cn ${providerOrigins}`,
   "manifest-src 'self'",
   "worker-src 'self'",
   "object-src 'none'",

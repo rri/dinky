@@ -13,6 +13,7 @@ https://dinky.dev and installable as a PWA. There is no Dinky backend.
 | Local data store | Browser IndexedDB (`dinky` DB) | Tasks, notes, topics, works, settings, **AWS access keys** |
 | Cloud sync (optional) | The **user's own** S3 bucket | Accessed directly from the browser with the user's IAM access keys (AWS SDK v3) |
 | Import / export | Local JSON files | Export strips storage settings and credentials |
+| External providers (optional; currently mau) | https://maubooks.org (`/oauth/*`, `/api/v1`), through the provider's adapter (`src/models/providers/`) | Sign-in per device with OAuth 2.1 + PKCE (no client secret, `OAuth.tsx`); tokens only in that device's IndexedDB (`settings/provider.<id>`), never exported or uploaded. The library's link (account, merges, unlink tombstone) and the linked items (with `ext`, rating and private notes) are ordinary synced data: in S3, exports and imports |
 | CI/CD | GitHub Actions | Assumes AWS role `Builder` via OIDC to deploy the site |
 
 ### Data flows
@@ -37,6 +38,7 @@ https://dinky.dev and installable as a PWA. There is no Dinky backend.
 4. **URL → app**: the URL hash is interpreted as a search term (regular expression).
 5. **Markdown content → DOM**: user content is rendered as Markdown (including content synced from the bucket).
 6. **Dependencies / CI → site**: third-party npm packages and GitHub Actions run during the build and end up in the deployed bundle.
+7. **External provider (mau) → app**: the sign-in redirect (`code`, `state`, `iss` in the query string) and every API answer (books, profile, tokens) are untrusted input that is validated before it is stored or rendered. **S3 → provider**: a device signed in to the provider acts on linked items it gets from the bucket (edits, deletes), so whoever can write the bucket can act on the provider's library through it.
 
 ## 2. Assets
 
@@ -47,6 +49,7 @@ https://dinky.dev and installable as a PWA. There is no Dinky backend.
 | A3. User's data (integrity/availability) | Silent data loss or corruption, across all synced devices |
 | A4. The dinky.dev site bucket / CloudFront distribution | Malicious code served to every user → A1–A3 for all users |
 | A5. CI deploy role (`Builder`) | Same as A4 |
+| A6. Provider tokens (mau: 1-hour access token, single-use refresh token) | Read, add, edit and remove the reader's mau books (removal deletes their reading history, notes and copies), change reading state, ratings and private notes and search mau's catalog (scopes `profile:read books:write books:delete reading:write ratings:write notes:write catalog:search`; no tags, copies, shares or account access) |
 
 ## 3. Threat actors
 
@@ -81,6 +84,9 @@ Status legend: ✅ mitigated in this review · ☑️ already mitigated · ⚠�
 | ID-5 | **External links / images** leak referrer or IP. | ✅ External links get `rel="noopener noreferrer"`; referrer policy set. ⚠️ Remote Markdown images are allowed (user-authored content) and reveal the viewer's IP to the image host. |
 | ID-6 | **Protocol-relative links** (`//host`) treated as in-app routes. | ✅ `Link` now treats `//` and `/\` URLs as external. |
 
+| ID-7 | **Provider token theft** (XSS, T4) or **a forged sign-in redirect** (login CSRF: a link carrying an attacker's `code` connects the victim's dinky to the attacker's library). | ✅ Same CSP as ID-1, with `connect-src` adding only the providers' origins. PKCE (S256) with a per-sign-in verifier and `state` kept in `sessionStorage`; the callback is accepted only with a matching `state` and `iss` equal to the mau origin, and the query string is removed at once. Refreshes are serialized across tabs (Web Locks), since reusing a refresh token ends the connection. Disconnecting revokes the refresh token. ⚠️ Tokens are stored in plaintext like the AWS keys (ID-2), but are narrowly scoped and short-lived; the reader can end the connection in mau's settings. |
+| ID-8 | **Provider data in the S3 bucket and exports** (private notes, ratings). | ⚠️ By design: linked items are synced like any item, so every device has the same library and changes made anywhere reach the provider. They are in the user's own bucket (same protection as their own notes) and in exports (a complete backup). Tokens are never synced. |
+
 ### Denial of service
 
 | ID | Threat | Status / mitigation |
@@ -90,6 +96,11 @@ Status legend: ✅ mitigated in this review · ☑️ already mitigated · ⚠�
 | DoS-3 | **Single bad cloud event blocks sync** / events skipped after a network error were marked as applied and later deleted. | ✅ Malformed events are skipped; only processed events are marked as seen and deleted from the bucket; the rest are retried. |
 
 ### Integrity of user data (repudiation n/a; elevation of privilege n/a — no server-side roles)
+
+- **Providers' answers** are validated whatever the adapter returns (`sanitizeRemoteBook`); linked items' `ext` and the link record are validated like any synced data (`isExt`, `sanitizeLinks`: exact fields and types) when they come from S3 or an import.
+- **Removing a provider's book** from dinky is permanent with the provider (on mau, it takes the reading history), so dinky asks first. The item goes to the trash like any other; the next sync from a signed-in device removes the book from the provider, and the item stays in the trash as a native item (restorable for the retention period).
+- **Linking** is reviewed before anything is merged; pairs the reader keeps separate are never linked automatically. Merged items take the provider's version (the provider's copy wins). A book removed with the provider puts its item in the trash, except when the provider returns an empty library (treated as a fault, not a mass removal).
+- **A tampered bucket (T2)** can make a signed-in device edit or delete books with the provider (by changing or deleting linked items), or unlink the library (whose items that came from the provider then go to the trash, restorably). It can't redirect sync to another account: tokens stay on each device, and a device signing in as a different account than the link's is refused. ⚠️ Accepted: bucket write access already controls all of the user's dinky data.
 
 Covered in the bug list below (B1, B3, B4, B5).
 

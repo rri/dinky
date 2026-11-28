@@ -6,6 +6,7 @@ import back from "@material-design-icons/svg/two-tone/keyboard_backspace.svg"
 import clear from "@material-design-icons/svg/two-tone/backspace.svg"
 import cloud from "@material-design-icons/svg/two-tone/cloud.svg"
 import download from "@material-design-icons/svg/two-tone/file_download.svg"
+import external from "@material-design-icons/svg/two-tone/open_in_new.svg"
 import help from "@material-design-icons/svg/two-tone/help.svg"
 import listadd from "@material-design-icons/svg/two-tone/playlist_add.svg"
 import more from "@material-design-icons/svg/two-tone/more_horiz.svg"
@@ -49,6 +50,7 @@ export const icons = {
     clear,
     cloud,
     download,
+    external,
     help,
     listadd,
     more,

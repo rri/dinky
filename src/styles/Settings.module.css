@@ -119,7 +119,76 @@
     border-color: var(--color-fg-muted);
 }
 
+.provider {
+    align-items: center;
+    column-gap: var(--spacing);
+    flex-wrap: nowrap;
+}
+
+.providerIcon {
+    border-radius: var(--radius-s);
+    flex: none;
+    height: var(--width-icon);
+    width: var(--width-icon);
+}
+
+.providerText {
+    flex: 1 1 auto;
+    line-height: 1.3;
+    min-width: 0;
+}
+
+/* The line stays on one line, cut short if it must (in full on hover). */
+.providerLine {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.providerActions {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    margin-left: auto;
+}
+
+/* The buttons keep their size, centered on the text, whatever it does. */
+.button.providerButton {
+    align-items: center;
+    align-self: center;
+    box-sizing: border-box;
+    height: var(--size-target);
+    line-height: 1;
+    margin: 0;
+    min-height: 0;
+    padding: 0 14px;
+    white-space: nowrap;
+}
+
 @media (max-width: 480px) {
+    .provider {
+        column-gap: 8px;
+    }
+
+    .button.providerButton {
+        padding: 0 12px;
+    }
+
+    /* Stacked: the line takes the row, the buttons go under it. */
+    .providerStack {
+        flex-wrap: wrap;
+        row-gap: 6px;
+    }
+
+    .providerStack .providerText {
+        flex-basis: calc(100% - var(--width-icon) - 8px);
+    }
+
+    .providerStack .providerActions {
+        justify-content: flex-end;
+        width: 100%;
+    }
+
     .main .label {
         min-width: 100%;
         padding-bottom: 2px;

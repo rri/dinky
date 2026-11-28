@@ -464,6 +464,39 @@ describe("Store", () => {
             expect(notify).toHaveBeenCalledWith("Synchronizing your data...")
             expect(notify).toHaveBeenCalledWith("Sync completed!")
         })
+
+        it("says sync isn't set up only when asked to sync, not on periodic syncs", async () => {
+            const { store, notify, mockCloud } = makeStore()
+            await store.cloudSyncData(makeDisabledState(), false, 5)
+            expect(notify).not.toHaveBeenCalled()
+            await store.cloudSyncData(makeDisabledState())
+            expect(notify).toHaveBeenCalledWith("Sync not set up!")
+            expect(mockCloud.pullData).not.toHaveBeenCalled()
+        })
+
+        it("syncs a connected partner without the cloud (S3) set up, and says nothing about S3", async () => {
+            const { store, notify, mockCloud } = makeStore()
+            const partner = { isConnected: () => true, notice: () => undefined, autoPush: async () => { }, sync: jest.fn(async () => { }) }
+            store.setPartners([partner])
+            await store.cloudSyncData(makeDisabledState())
+            expect(partner.sync).toHaveBeenCalledTimes(1)
+            expect(mockCloud.pullData).not.toHaveBeenCalled()
+            expect(notify).not.toHaveBeenCalledWith("Sync not set up!")
+        })
+
+        it("syncs the cloud (S3) first, then partners (each in its own queue)", async () => {
+            const { store, notify } = makeStore()
+            let release: () => void = () => { }
+            const partner = { isConnected: () => true, notice: () => undefined, autoPush: async () => { }, sync: jest.fn(() => new Promise<void>(resolve => release = resolve)) }
+            store.setPartners([partner])
+            const syncing = store.cloudSyncData(makeEnabledState())
+            await flush()
+            // The cloud sync finished while the partner's is still running.
+            expect(notify).toHaveBeenCalledWith("Sync completed!")
+            expect(partner.sync).toHaveBeenCalledTimes(1)
+            release()
+            await syncing
+        })
     })
 
 })
@@ -600,7 +633,8 @@ describe("Store sync behaviour", () => {
             await store.cloudSyncData(state, true)
             expect(mockCloud.pullData).toHaveBeenCalledTimes(1)
 
-            const spy = jest.spyOn(store, "cloudSyncData")
+            // The follow-up is a cloud (S3) sync only (partners have their own queues).
+            const spy = jest.spyOn(store as any, "syncS3")
             release()
             await first
             jest.runOnlyPendingTimers()
@@ -663,6 +697,45 @@ describe("Store sync behaviour", () => {
 
             expect(mockCloud.pushEvents).toHaveBeenCalledTimes(1)
             expect(getState().contents.tasks!["t1"].unsynced).toBeUndefined()
+        })
+    })
+
+    describe("partners", () => {
+        it("say when the library is linked but this device can't sync, instead of 'not set up'", async () => {
+            const { store, notify } = makeStore()
+            const partner = { isConnected: () => false, notice: () => "mau is disconnected: connect to mau or re-sync from a connected device.", autoPush: async () => { }, sync: jest.fn(async () => { }) }
+            store.setPartners([partner])
+            await store.cloudSyncData(makeDisabledState())
+            expect(notify).toHaveBeenCalledWith("mau is disconnected: connect to mau or re-sync from a connected device.")
+            expect(notify).not.toHaveBeenCalledWith("Sync not set up!")
+            // It still tidies up.
+            expect(partner.sync).toHaveBeenCalledTimes(1)
+        })
+
+        it("push after the cloud's auto push (or without it, when it isn't set up)", async () => {
+            const state = makeDisabledState()
+            state.settings.storage.autoPushItems = true
+            const { store } = makeStore(state)
+            const partner = { isConnected: () => true, notice: () => undefined, autoPush: jest.fn(async () => { }), sync: async () => { } }
+            store.setPartners([partner])
+            store.putItem("t1", { data: "a", created: "2024-01-01T00:00:00Z" }, mergeTask, "contents.tasks")
+            jest.advanceTimersByTime(3000)
+            await flush()
+            expect(partner.autoPush).toHaveBeenCalledTimes(1)
+        })
+    })
+
+    describe("auto push", () => {
+        it("pushes nothing (and says nothing) without the cloud (S3) set up", async () => {
+            const state = makeDisabledState()
+            state.settings.storage.registry!.enabled = true
+            state.settings.storage.autoPushItems = true
+            const { store, mockCloud, notify } = makeStore(state)
+            store.putItem("t1", { data: "a", created: "2024-01-01T00:00:00Z" }, mergeTask, "contents.tasks")
+            jest.advanceTimersByTime(3000)
+            await flush()
+            expect(mockCloud.pushEvents).not.toHaveBeenCalled()
+            expect(notify).not.toHaveBeenCalled()
         })
     })
 

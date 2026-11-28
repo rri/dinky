@@ -6,6 +6,7 @@ import { InferFields, Schema } from "./Schema"
 import { TaskFields } from "./Task"
 import { TopicFields } from "./Topic"
 import { WorkFields } from "./Work"
+import { sanitizeLinks } from "./ProviderLink"
 
 // Data that crosses a trust boundary (imported files, the cloud data object
 // and cloud events) is validated here before it is merged into local state.
@@ -92,11 +93,13 @@ export const sanitizeState = (raw: unknown): AppState => {
     const contents = isObj(raw.contents) ? raw.contents : {}
     const retention = sanitizeRetention(settings.retention)
     const display = sanitizeDisplay(settings.display)
+    const providers = sanitizeLinks(settings.providers)
     return empty({
         settings: {
             storage: {},
             ...(retention ? { retention } : {}),
             ...(display ? { display } : {}),
+            ...(providers ? { providers } : {}),
         },
         contents: {
             tasks: sanitizeRecords(TaskFields, contents.tasks),

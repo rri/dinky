@@ -1,4 +1,4 @@
-import { InputHTMLAttributes, PropsWithChildren, useEffect, useRef } from "react"
+import { InputHTMLAttributes, PropsWithChildren, ReactNode, useEffect, useRef } from "react"
 import { Wrapper } from "./Wrapper"
 import { Icon } from "./Icon"
 import { Shortcut } from "./Shortcuts"
@@ -157,6 +157,37 @@ export function ActionButton(props: ActionButtonProps) {
             <input {...rest} className={styles.button} type="button">
                 {rest.children}
             </input>
+        </Wrapper>
+    )
+}
+
+interface ProviderSettingProps {
+    // An icon (URL), shown as is: it is the provider's own.
+    icon: string,
+    // What connecting does, or how it is connected (kept to one line)...
+    label: ReactNode,
+    // ...and the same as text, shown in full on hover.
+    text: string,
+    // One or two buttons, on the far right (the last one is the main one).
+    actions: { label: string, onAction: () => void }[],
+    // On narrow screens, put the buttons under the line (as with two
+    // buttons), for a line that wouldn't fit beside them.
+    stack?: boolean,
+}
+
+// One row for an external provider: its icon, a line about the connection,
+// and its buttons on the far right. With two buttons (or `stack`), narrow
+// screens show them under the line instead of squeezing it.
+export function ProviderSetting(props: ProviderSettingProps) {
+    return (
+        <Wrapper layout="row" className={[styles.main, styles.provider, props.actions.length > 1 || props.stack ? styles.providerStack : ""].join(" ")}>
+            <img className={styles.providerIcon} src={props.icon} alt="" />
+            <span className={[styles.providerText, styles.providerLine].join(" ")} title={props.text}>{props.label}</span>
+            <span className={styles.providerActions}>
+                {props.actions.map(action => (
+                    <button key={action.label} type="button" className={[styles.button, styles.providerButton].join(" ")} onClick={action.onAction}>{action.label}</button>
+                ))}
+            </span>
         </Wrapper>
     )
 }

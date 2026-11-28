@@ -15,6 +15,12 @@ import { RetentionSettings } from "../models/RetentionSettings"
 import { StorageSettings } from "../models/StorageSettings"
 import { Term } from "../models/Term"
 import { sanitizeState } from "../models/Sanitize"
+import { ProviderDevice, ProviderSync, ReviewPlan } from "../models/ProviderSync"
+import { isExternal, parseWorkData } from "../models/ExternalBook"
+import { isLinked, linkId } from "../models/ProviderLink"
+import { mergeWorks } from "../models/AppState"
+import { PROVIDERS } from "../models/providers"
+import { ProviderStatus } from "../pages/Profile"
 import { NotifyBox } from "./NotifyBox"
 import { Footer } from "./Footer"
 import { Header } from "./Header"
@@ -51,6 +57,53 @@ export function App() {
     const store = useMemo(() => new Store(setData, notify), [setData]) // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => store.start(), [store])
+
+    // External providers (see ProviderSync): whether the library is linked is
+    // synced (settings.providers); this device's connection is its own.
+    const [devices, setDevices] = useState<Record<string, ProviderDevice>>({})
+    const dataRef = useRef(data)
+    dataRef.current = data
+    const syncs = useMemo(() => PROVIDERS.map(adapter => new ProviderSync(adapter, {
+        setDevice: device => setDevices(prev => ({ ...prev, [adapter.id]: device })),
+        notify,
+        latest: () => store.latest(),
+        link: () => dataRef.current.settings.providers?.[adapter.id],
+        ready: () => store.loaded,
+        putWorks: works => store.putItems(works, mergeWorks, "contents.works"),
+        putLink: link => store.putProviderLinks({ [adapter.id]: link }),
+        publish: bulk => store.publish(bulk),
+    })), [store]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    const syncFor = (source: string) => syncs.find(sync => sync.adapter.id === source)
+
+    useEffect(() => {
+        store.setPartners(syncs)
+        syncs.forEach(sync => sync.load())
+        return () => store.setPartners([])
+    }, [store, syncs])
+
+    // Coming back from signing in to a provider.
+    useEffect(() => {
+        const search = window.location.search
+        const sync = syncs.find(s => s.isConnectCallback(search))
+        if (!sync) {
+            return
+        }
+        // The answer is read once: take it out of the address at once.
+        navigate("/profile", { replace: true })
+        sync.finishConnect(search)
+            .then(() => {
+                if (sync.current.pendingReview) {
+                    navigate(`/providers/${sync.adapter.id}/review`, { replace: true })
+                } else {
+                    notify(`Connected to ${sync.name}!`)
+                    store.latest().then(latest => store.cloudSyncData(latest))
+                }
+            })
+            .catch(e => notify(`Connecting to ${sync.name} failed: ` + (e?.message || "unexpected error")))
+    }, [syncs]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    const contents = data.contents
 
     // Clear a pending notification timer on unmount.
     useEffect(() => () => {
@@ -211,6 +264,110 @@ export function App() {
         }
         return !!itemData
     }
+
+    // While the library is linked to a provider but this device can't sync
+    // with it, each change to its books says so.
+    const noticeFor = (source: string) => {
+        const notice = syncFor(source)?.notice()
+        notice && notify(notice)
+    }
+
+    // Changes to library items. Items linked to a provider's book change like
+    // any other (and reach the provider when a device signed in to it syncs);
+    // while the library is linked, new items are added to the provider too.
+    const putLibraryWork = (id: string, item: Work, tombstone?: boolean): boolean => {
+        const current = data.contents.works?.[id]
+        const ext = current?.ext || item.ext
+        if (ext) {
+            const itemData = item.data?.trim() || ""
+            if (ext.id && (tombstone || !itemData)
+                && !window.confirm("Permanently delete this item from your collection (including any ratings and notes)?")) {
+                return true
+            }
+            const res = putWork(id, { ...item, ext }, tombstone)
+            noticeFor(ext.source)
+            return res
+        }
+        if (!item.created && !tombstone) {
+            const parsed = parseWorkData(item.data?.trim() || "")
+            const link = data.settings.providers
+            const target = (parsed.title || parsed.authors.length)
+                ? syncs.find(sync => isLinked(link?.[sync.adapter.id]) && sync.adapter.accepts(parsed))
+                : undefined
+            if (target) {
+                // A new item, for the provider too.
+                const res = putWork(id, { ...item, ext: { source: target.adapter.id, origin: "dinky", link: linkId(link?.[target.adapter.id])! } })
+                noticeFor(target.adapter.id)
+                return res
+            }
+        }
+        return putWork(id, item, tombstone)
+    }
+
+    // A linked book's rating or private notes.
+    const putBookField = (id: string, field: "rating" | "notes", value: number | string) => {
+        const work = data.contents.works?.[id]
+        if (!isExternal(work)) {
+            return
+        }
+        putWork(id, { ...work, [field]: value || undefined })
+        noticeFor(work.ext.source)
+    }
+
+    const connectProvider = (source: string) => {
+        const sync = syncFor(source)
+        sync?.beginConnect().catch(() => notify(`Signing in to ${sync.name} could not be started!`))
+    }
+
+    const disconnectProvider = (source: string) => {
+        const sync = syncFor(source)
+        if (!sync || !window.confirm(`Disconnect from ${sync.name}? Books from ${sync.name} will no longer show in your library (they stay with ${sync.name}), on all your devices. `
+            + "Items that were in your library before, and books you added here, stay, with the changes you made to them.")) {
+            return
+        }
+        sync.disconnect().then(() => notify(`Disconnected from ${sync.name}.`))
+    }
+
+    const prepareReview = (source: string): Promise<ReviewPlan> =>
+        syncFor(source)?.prepareReview() ?? Promise.reject(new Error("no such provider"))
+
+    const completeReview = (source: string, plan: ReviewPlan, links: Record<string, string>, separate: string[]) => {
+        const sync = syncFor(source)
+        sync?.completeReview(plan, links, separate)
+            .then(() => {
+                notify(`Connected to ${sync.name}!`)
+                navigate("/works")
+            })
+            .catch(e => notify(`Connecting to ${sync.name} failed: ` + (e?.message || "unexpected error")))
+    }
+
+    const cancelReview = (source: string) => {
+        const sync = syncFor(source)
+        sync && sync.disconnect().then(() => {
+            notify(`Not connected to ${sync.name}.`)
+            navigate("/profile")
+        })
+    }
+
+    const providerStatus: ProviderStatus[] = syncs.map(sync => {
+        const device = devices[sync.adapter.id] || {}
+        const link = data.settings.providers?.[sync.adapter.id]
+        const linked = isLinked(link)
+        const connection = device.connection
+        return {
+            id: sync.adapter.id,
+            name: sync.adapter.name,
+            icon: sync.adapter.icon,
+            url: sync.adapter.url,
+            connected: linked || !!connection,
+            needsReconnect: linked && (!connection || device.needsReconnect),
+            pendingReview: device.pendingReview,
+            missingScopes: !!connection && !sync.adapter.hasAllScopes(connection),
+            username: link?.account || connection?.username,
+            displayName: connection?.displayName,
+            books: Object.values(data.contents.works || {}).filter(w => w.ext?.source === sync.adapter.id && !w.deleted).length,
+        }
+    })
 
     const killTasks = (makeIdList: () => string[]) => {
         store.tombstoneItems(makeIdList, (prev: AppState) => prev.contents.tasks!, mergeTasks, "contents.tasks")
@@ -394,7 +551,7 @@ export function App() {
             <PageNav clear={clear} sync={sync} />
             <PageContent
                 settings={data.settings}
-                contents={data.contents}
+                contents={contents}
                 term={term}
                 clear={clear}
                 back={back}
@@ -408,7 +565,7 @@ export function App() {
                 putTask={putTask}
                 putTopic={putTopic}
                 putNote={putNote}
-                putWork={putWork}
+                putWork={putLibraryWork}
                 killTasks={killTasks}
                 exportData={exportData}
                 importData={importData}
@@ -416,6 +573,15 @@ export function App() {
                 registerNewHandler={registerNewHandler}
                 registerExportHandler={registerExportHandler}
                 registerImportHandler={registerImportHandler}
+                providers={providerStatus}
+                nativeWorks={Object.fromEntries(Object.entries(data.contents.works || {}).filter(([, w]) => !w.ext))}
+                prepareReview={prepareReview}
+                completeReview={completeReview}
+                cancelReview={cancelReview}
+                connectProvider={connectProvider}
+                disconnectProvider={disconnectProvider}
+                putBookRating={(id, rating) => putBookField(id, "rating", rating)}
+                putBookNotes={(id, notes) => putBookField(id, "notes", notes)}
             />
             <Footer />
         </Wrapper>

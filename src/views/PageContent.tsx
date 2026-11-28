@@ -11,7 +11,9 @@ import { Settings } from "../models/Settings"
 import { Help } from "../pages/Help"
 import { Notes } from "../pages/Notes"
 import { NoteDetails } from "../pages/NoteDetails"
-import { Profile } from "../pages/Profile"
+import { ProviderStatus, Profile } from "../pages/Profile"
+import { ProviderReview } from "../pages/ProviderReview"
+import { ReviewPlan } from "../models/ProviderSync"
 import { TaskDetails } from "../pages/TaskDetails"
 import { Tasks } from "../pages/Tasks"
 import { Today } from "../pages/Today"
@@ -53,6 +55,16 @@ interface Props {
     registerNewHandler: (handler: (evt?: KeyboardEvent) => void) => void,
     registerExportHandler: (handler: (evt?: KeyboardEvent) => void) => void,
     registerImportHandler: (handler: (evt?: KeyboardEvent) => void) => void,
+    providers?: ProviderStatus[],
+    // Native works only (the library's, without providers' books).
+    nativeWorks?: Record<string, Work>,
+    prepareReview?: (source: string) => Promise<ReviewPlan>,
+    completeReview?: (source: string, plan: ReviewPlan, links: Record<string, string>, separate: string[]) => void,
+    cancelReview?: (source: string) => void,
+    connectProvider?: (source: string) => void,
+    disconnectProvider?: (source: string) => void,
+    putBookRating?: (id: string, rating: number) => void,
+    putBookNotes?: (id: string, notes: string) => void,
 }
 
 export function PageContent(props: Props) {
@@ -188,6 +200,8 @@ export function PageContent(props: Props) {
                     killAction={killAction}
                     backAction={props.back}
                     putWork={props.putWork}
+                    putBookRating={props.putBookRating}
+                    putBookNotes={props.putBookNotes}
                 />}
             />
             <Route
@@ -202,6 +216,19 @@ export function PageContent(props: Props) {
                     exportData={props.exportData}
                     importData={props.importData}
                     sync={props.sync}
+                    providers={props.providers}
+                    connectProvider={props.connectProvider}
+                    disconnectProvider={props.disconnectProvider}
+                />}
+            />
+            <Route
+                path="/providers/:id/review"
+                element={<ProviderReview
+                    providers={props.providers}
+                    nativeWorks={props.nativeWorks || {}}
+                    prepareReview={props.prepareReview}
+                    completeReview={props.completeReview}
+                    cancelReview={props.cancelReview}
                 />}
             />
             <Route

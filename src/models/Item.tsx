@@ -44,7 +44,7 @@ export interface Typed {
     path: ItemPath,
 }
 
-export type ItemPath = "settings.storage" | "settings.retention" | "settings.today" | "settings.display" | "contents.tasks" | "contents.topics" | "contents.notes" | "contents.works"
+export type ItemPath = "settings.storage" | "settings.retention" | "settings.today" | "settings.display" | "settings.providers" | "contents.tasks" | "contents.topics" | "contents.notes" | "contents.works"
 
 export type Writable = Event & Typed & Syncable & Updatable
 

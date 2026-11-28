@@ -7,6 +7,20 @@ import { Store } from "../models/Store"
 // Mock Store
 jest.mock("../models/Store")
 
+// Mock the device storage (used by the mau library cache)
+jest.mock("../models/Storage", () => ({
+    STORE_BOOKS: "books",
+    STORE_SETTINGS: "settings",
+    storage: {
+        get: async () => null,
+        getAll: async () => ({}),
+        set: async () => undefined,
+        setMany: async () => undefined,
+        delete: async () => undefined,
+        clear: async () => undefined,
+    },
+}))
+
 // Mock uuid
 jest.mock("uuid", () => ({
     v4: jest.fn(() => "mock-uuid"),
@@ -37,6 +51,9 @@ describe("App", () => {
             putItem: jest.fn(),
             tombstoneItems: jest.fn(),
             loadFromData: jest.fn(),
+            setPartners: jest.fn(),
+            latest: jest.fn(),
+            exclusive: jest.fn(),
         }
         ;(Store as jest.Mock).mockImplementation(() => mockStoreInstance)
     })

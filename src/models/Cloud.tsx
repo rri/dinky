@@ -1,6 +1,7 @@
 import { GetObjectCommand, PutObjectCommand, ListObjectsV2Command, S3Client, DeleteObjectCommand } from "@aws-sdk/client-s3"
 import { AppState, mergeData, purgeDeleted, toExport } from "./AppState"
 import { ContentKind, isSafeId, sanitizeContentItem, sanitizeDisplay, sanitizeRetention, sanitizeState } from "./Sanitize"
+import { sanitizeLinks } from "./ProviderLink"
 import { StorageSettings } from "./StorageSettings"
 import { Writable } from "./Item"
 
@@ -180,6 +181,13 @@ export class Cloud {
                                     const display = sanitizeDisplay(obj)
                                     if (display) {
                                         updated = mergeData(updated, { ...updated, settings: { ...updated.settings, display } })
+                                    }
+                                    break
+                                }
+                                case "settings.providers": {
+                                    const providers = sanitizeLinks(obj.providers)
+                                    if (providers) {
+                                        updated = mergeData(updated, { ...updated, settings: { ...updated.settings, providers } })
                                     }
                                     break
                                 }
