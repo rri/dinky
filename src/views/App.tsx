@@ -81,7 +81,12 @@ export function App() {
         Object.entries(works).forEach(([id, work]) => {
             const base = storedWork(work)
             const before = current.contents.works?.[id]
-            if (!before || !sameWork(before, base)) {
+            if (!before) {
+                // New here (such as a book brought in from the provider): not
+                // in the cloud yet, so it must not be taken for one deleted
+                // there (as with items created by hand).
+                stored[id] = { ...base, updated, unsynced: true }
+            } else if (!sameWork(before, base)) {
                 stored[id] = { ...base, updated }
             }
             const entry = entryOf(work, updated)

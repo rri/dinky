@@ -50,6 +50,79 @@ const CONTENT_PATHS: Partial<Record<ItemPath, "tasks" | "topics" | "notes" | "wo
     "contents.works": "works",
 }
 
+const CONTENT_KINDS = ["tasks", "topics", "notes", "works"] as const
+
+// Storage settings the person sets (the rest is sync bookkeeping).
+const STORAGE_CONFIG = ["s3Bucket", "awsAccessKey", "awsSecretKey", "awsRegion", "syncOnLoad", "autoPushItems", "periodMinutes"] as const
+
+const timeOf = (value?: string) => {
+    const time = value ? Date.parse(value) : NaN
+    return isNaN(time) ? -Infinity : time
+}
+
+// A sync works from the state as it was when it started (`base`) and comes
+// up with `result`. Whatever was written here while it ran is in `current`
+// but not in `base`; it must be kept (and still synced), or it would be lost
+// (and later, as an item that is neither unsynced nor in the cloud, deleted).
+// Returns `result` with those changes kept: an item written meanwhile wins
+// unless the sync brought in a newer version of it; registry events added
+// meanwhile are kept; changed settings and external entries are kept.
+export const keepLocalChanges = (current: AppState, base: AppState, result: AppState): AppState => {
+    if (current === base) {
+        return result
+    }
+    const contents = { ...result.contents }
+    CONTENT_KINDS.forEach(kind => {
+        const now: Record<string, any> = current.contents[kind] || {}
+        const was: Record<string, any> = base.contents[kind] || {}
+        let items: Record<string, any> | undefined
+        Object.entries(now).forEach(([id, item]) => {
+            if (item === was[id]) {
+                return
+            }
+            const synced = (result.contents[kind] as Record<string, any> | undefined)?.[id]
+            if (synced && synced !== was[id] && timeOf(synced.updated) > timeOf(item.updated)) {
+                return
+            }
+            items = items || { ...(result.contents[kind] || {}) }
+            items[id] = item
+        })
+        if (items) {
+            (contents as any)[kind] = items
+        }
+    })
+
+    const settings = { ...result.settings }
+    if (current.settings.retention !== base.settings.retention) {
+        settings.retention = current.settings.retention
+    }
+    if (current.settings.display !== base.settings.display) {
+        settings.display = current.settings.display
+    }
+    if (current.settings.storage !== base.settings.storage) {
+        const storage: StorageSettings = { ...result.settings.storage }
+        STORAGE_CONFIG.forEach(key => {
+            if (current.settings.storage[key] !== base.settings.storage[key]) {
+                (storage as any)[key] = current.settings.storage[key]
+            }
+        })
+        const added = Object.entries(current.settings.storage.registry?.events || {})
+            .filter(([key]) => !base.settings.storage.registry?.events?.[key])
+        if (added.length && storage.registry) {
+            storage.registry = {
+                ...storage.registry,
+                events: { ...storage.registry.events, ...Object.fromEntries(added) },
+            }
+        }
+        settings.storage = storage
+    }
+
+    const kept = { ...result, settings, contents }
+    return current.external && current.external !== base.external
+        ? mergeExternalState(kept, current.external)
+        : kept
+}
+
 // Another source that syncs after the cloud (S3) sync does, such as an
 // external provider's library: with the same preferences (sync on load, auto
 // sync, auto push items), in its own queue. The cloud sync runs first and on
@@ -137,13 +210,10 @@ export class Store {
         }
     }
 
-    // Calls `action` with the latest state. The state is read via a state
-    // updater, and the action is deferred so that it runs outside of it.
+    // Calls `action` with the latest state, outside of the state updater
+    // (which React may call more than once, so it must not schedule work).
     private withLatestState(action: (latest: AppState) => void) {
-        this.setData(prev => {
-            setTimeout(() => action(prev), 0)
-            return prev
-        })
+        this.latest().then(action)
     }
 
     setPartners(partners: SyncPartner[]) {
@@ -156,6 +226,27 @@ export class Store {
             resolve(prev)
             return prev
         }))
+    }
+
+    // Applies what a sync that started from `base` came up with, keeping
+    // whatever was written meanwhile (see keepLocalChanges), and saves it.
+    // Only what the sync changed is written to disk, so newer writes there
+    // are never overwritten.
+    private async commit(base: AppState, result: AppState): Promise<AppState> {
+        const [before, next] = await new Promise<[AppState, AppState]>(resolve => this.setData(prev => {
+            const next = keepLocalChanges(prev, base, result)
+            resolve([prev, next])
+            return next
+        }))
+        await this.saveSettingsToDisk(next.settings)
+        await this.saveExternalToDisk(next.external)
+        for (const kind of CONTENT_KINDS) {
+            const now: Record<string, any> = next.contents[kind] || {}
+            const was: Record<string, any> = before.contents[kind] || {}
+            const changed = Object.fromEntries(Object.entries(now).filter(([id, item]) => item !== was[id]))
+            Object.keys(changed).length && await storage.setMany(this.pathToStore(`contents.${kind}` as ItemPath)!, changed)
+        }
+        return next
     }
 
     loadFromData(data: AppState) {
@@ -442,13 +533,12 @@ export class Store {
             // either known before this sync, or processed just now.
             const appliedKeys = keys.filter(key => !newKeys.includes(key) || processedKeys.includes(key))
 
-            await this.saveToDisk(mergedDataWithEventsAndRefs)
+            const committed = await this.commit(data, mergedDataWithEventsAndRefs)
             // Items removed by this sync (deleted from the authoritative copy,
             // or purged) must also be removed from disk. Only items present
             // when the sync started are considered, so items created while
             // the sync was running are never affected.
-            await this.deleteMissingFromDisk(data, mergedDataWithEventsAndRefs)
-            this.setData(mergedDataWithEventsAndRefs)
+            await this.deleteMissingFromDisk(data, committed)
 
             const forceSync = mergedDataWithEventsAndRefs.settings.storage.registry?.forceSync
             const unsynced: Writable[] = []
@@ -498,8 +588,9 @@ export class Store {
                 // Clean up dangling references.
                 pushedDataWithRegistryEnabled = this.cleanupRefs(pushedDataWithRegistryEnabled, appliedKeys)
 
-                await this.saveToDisk(pushedDataWithRegistryEnabled)
-                this.setData(pushedDataWithRegistryEnabled)
+                // What was written meanwhile (also since the first commit)
+                // is kept: none of it is in what was pushed.
+                await this.commit(mergedDataWithEventsAndRefs, pushedDataWithRegistryEnabled)
 
                 // 4. Delete processed events from cloud
                 await new Promise<void>((resolve, reject) => {

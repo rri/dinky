@@ -1,4 +1,4 @@
-import { Store, DATA_PATH } from "./Store"
+import { Store, DATA_PATH, keepLocalChanges } from "./Store"
 import { AppState, empty, mergeTask, mergeTasks } from "./AppState"
 import { DisplayTheme } from "./DisplaySettings"
 import { v4 } from "uuid"
@@ -657,6 +657,105 @@ describe("Store sync behaviour", () => {
             await store.cloudSyncData(makeEnabledState())
             expect(mockCloud.pullData).toHaveBeenCalledTimes(2)
             expect(notify).toHaveBeenCalledWith("Sync completed!")
+        })
+    })
+
+    describe("writes made while a sync runs", () => {
+        const T0 = "2024-01-01T00:00:00Z"
+        const T1 = "2024-01-02T00:00:00Z"
+        const T2 = "2024-01-03T00:00:00Z"
+
+        // A store whose sync (pullData, or pushData for a full sync) waits
+        // until released.
+        const blocked = (state: AppState, step: "pullData" | "pushData") => {
+            const made = makeStore(state)
+            let release: () => void = () => { }
+            ;(made.mockCloud[step] as jest.Mock).mockImplementationOnce((data: any, onSuccess: any) =>
+                new Promise<void>(resolve => { release = () => { onSuccess(data); resolve() } }))
+            return { ...made, release: () => release() }
+        }
+
+        it.each(["pullData", "pushData"] as const)("are kept (in memory, on disk and to be pushed) when it ends (%s)", async step => {
+            const state = makeEnabledState()
+            state.contents.tasks = { t1: { data: "old", created: T0, updated: T0 } }
+            // a full sync with something to push
+            state.settings.storage.registry!.forceSync = step === "pushData"
+            const { store, getState, mockCloud, release } = blocked(state, step)
+
+            const sync = store.cloudSyncData(state, step === "pushData")
+            await flush()
+            store.putItem("t1", { data: "edited", created: T0, updated: T1 }, mergeTask, "contents.tasks")
+            store.putItem("t2", { data: "new", created: T1, updated: T1 }, mergeTask, "contents.tasks")
+            ;(storage.setMany as jest.Mock).mockClear()
+            expect(mockCloud[step]).toHaveBeenCalled()
+            release()
+            await sync
+
+            expect(getState().contents.tasks!["t1"].data).toBe("edited")
+            expect(getState().contents.tasks!["t2"].data).toBe("new")
+            // still registered, so the next sync pushes them
+            const pending = Object.values(getState().settings.storage.registry!.events).filter(e => !e.ref)
+            expect(pending.map(e => (e as any).val.data)).toEqual(expect.arrayContaining(["new"]))
+            // the newer versions on disk are not overwritten by the sync
+            const written = (storage.setMany as jest.Mock).mock.calls
+                .filter(([name]) => name === STORE_TASKS)
+                .flatMap(([, items]) => Object.values(items) as any[])
+            expect(written.map(item => item.data)).not.toContain("old")
+        })
+
+        it("lose to a newer version the sync brought in", () => {
+            const base = makeEnabledState()
+            base.contents.tasks = { t1: { data: "old", created: T0, updated: T0 } }
+            const current = { ...base, contents: { ...base.contents, tasks: { t1: { data: "mine", created: T0, updated: T1 } } } }
+            const result = { ...base, contents: { ...base.contents, tasks: { t1: { data: "theirs", created: T0, updated: T2 } } } }
+
+            expect(keepLocalChanges(current, base, result).contents.tasks!["t1"].data).toBe("theirs")
+            expect(keepLocalChanges(current, base, { ...result, contents: { ...base.contents } }).contents.tasks!["t1"].data).toBe("mine")
+        })
+
+        it("keep settings and external entries changed meanwhile", () => {
+            const base = { ...makeEnabledState(), external: { links: {}, items: {} } }
+            const current = {
+                ...base,
+                settings: { ...base.settings, storage: { ...base.settings.storage, periodMinutes: 30 } },
+                external: { links: {}, items: { w1: { rating: 4, updated: T1 } } },
+            }
+            const result = { ...base, settings: { ...base.settings, storage: { ...base.settings.storage, eTag: "new" } } }
+
+            const kept = keepLocalChanges(current, base, result)
+            expect(kept.settings.storage.periodMinutes).toBe(30)
+            expect(kept.settings.storage.eTag).toBe("new")
+            expect(kept.external!.items["w1"]).toEqual({ rating: 4, updated: T1 })
+        })
+    })
+
+    describe("follow-up syncs", () => {
+        it("run once, even when React calls state updaters twice (as in strict mode)", async () => {
+            const made = makeStore(makeEnabledState())
+            const { store, mockCloud, setData } = made
+            let state = makeEnabledState()
+            setData.mockImplementation((update: any) => {
+                if (typeof update === "function") {
+                    update(state)
+                    state = update(state)
+                } else {
+                    state = update
+                }
+            })
+            let release: () => void = () => { }
+            mockCloud.pullData.mockImplementationOnce((data: any, onSuccess: any) =>
+                new Promise<void>(resolve => { release = () => { onSuccess(data); resolve() } }))
+
+            const first = store.cloudSyncData(state)
+            await store.cloudSyncData(state)
+            release()
+            await first
+            for (let i = 0; i < 5; i++) {
+                jest.runOnlyPendingTimers()
+                await flush()
+            }
+
+            expect(mockCloud.pullData).toHaveBeenCalledTimes(2)
         })
     })
 
