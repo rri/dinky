@@ -183,6 +183,26 @@ describe("mergeStorageSettings", () => {
     })
 })
 
+describe("mergeStorageSettings with a partial change", () => {
+    it("keeps the other settings and the sync bookkeeping", () => {
+        let state = baseState()
+        state = mergeStorageSettings(state, { s3Bucket: "b", awsRegion: "r" })
+        state = mergeStorageSettings(state, {
+            awsAccessKey: "a", awsSecretKey: "s", autoPushItems: true,
+            eTag: "\"1\"", lastSynced: "2026-01-01T00:00:00Z", registry: { enabled: true, events: { e1: { ref: true } } },
+        })
+        const next = mergeStorageSettings(state, { syncOnLoad: true })
+        expect(next.settings.storage).toEqual({ ...state.settings.storage, syncOnLoad: true })
+    })
+
+    it("forgets the last copy seen (ETag) when the bucket changes", () => {
+        let state = mergeStorageSettings(baseState(), { s3Bucket: "b" })
+        state = mergeStorageSettings(state, { eTag: "\"1\"" })
+        expect(mergeStorageSettings(state, { awsSecretKey: "x" }).settings.storage.eTag).toBe("\"1\"")
+        expect(mergeStorageSettings(state, { s3Bucket: "other" }).settings.storage.eTag).toBeUndefined()
+    })
+})
+
 describe("mergeData", () => {
     it("merges two states", () => {
         const curr = baseState()

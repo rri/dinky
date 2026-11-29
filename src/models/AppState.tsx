@@ -199,20 +199,20 @@ export const mergeExternalState = (state: AppState, value: ExternalState): AppSt
     external: mergeExternal(state.external, value),
 })
 
-export const mergeStorageSettings = (state: AppState, value: StorageSettings): AppState => {
+// Applies a change to the storage settings (only the fields given). The
+// rest is kept, including the sync bookkeeping; the copy of the data last
+// seen (its ETag) is of the old bucket if the bucket changes, so it goes.
+export const mergeStorageSettings = (state: AppState, value: Partial<StorageSettings>): AppState => {
+    const prev = state.settings.storage
+    const storage: StorageSettings = { ...prev, ...value }
+    if (storage.s3Bucket !== prev.s3Bucket || storage.awsRegion !== prev.awsRegion) {
+        delete storage.eTag
+    }
     return ({
         ...state,
         settings: {
             ...state.settings,
-            storage: {
-                s3Bucket: state.settings.storage.s3Bucket,
-                awsAccessKey: state.settings.storage.awsAccessKey,
-                awsSecretKey: state.settings.storage.awsSecretKey,
-                awsRegion: state.settings.storage.awsRegion,
-                syncOnLoad: state.settings.storage.syncOnLoad,
-                periodMinutes: state.settings.storage.periodMinutes,
-                ...value,
-            },
+            storage,
         }
     })
 }

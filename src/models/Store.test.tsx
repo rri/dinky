@@ -393,6 +393,7 @@ describe("Store", () => {
             const { store, getState } = makeStore()
             const settings = { periodDays: 60 }
             
+            ;(store as any).isLoaded = true
             store.putRetentionSettings(settings)
             
             expect(getState().settings.retention.periodDays).toBe(60)
@@ -405,6 +406,7 @@ describe("Store", () => {
             const { store, getState } = makeStore()
             const settings = { theme: DisplayTheme.Dark }
             
+            ;(store as any).isLoaded = true
             store.putDisplaySettings(settings)
             
             expect(getState().settings.display.theme).toBe(DisplayTheme.Dark)
@@ -417,10 +419,31 @@ describe("Store", () => {
             const { store, getState } = makeStore()
             const settings = { s3Bucket: "my-bucket" }
             
+            ;(store as any).isLoaded = true
             store.putStorageSettings(settings)
             
             expect(getState().settings.storage.s3Bucket).toBe("my-bucket")
             expect(storage.set).toHaveBeenCalledWith(STORE_SETTINGS, "storage", expect.any(Object))
+        })
+    })
+
+    describe("settings changed before loading", () => {
+        it("wait for the loaded settings, and change only what was changed", async () => {
+            const { store, getState } = makeStore()
+            const saved = { s3Bucket: "my-bucket", awsAccessKey: "AK", awsSecretKey: "old", awsRegion: "us-west-2", registry: { enabled: true, events: { e1: { ref: true } } } };
+            (storage.get as jest.Mock).mockImplementation(async (_: string, key: string) => key === "storage" ? saved : null);
+            (storage.getAll as jest.Mock).mockResolvedValue({})
+
+            // such as a browser filling in the secret key as the page opens
+            store.putStorageSettings({ awsSecretKey: "filled" })
+            expect(storage.set).not.toHaveBeenCalledWith(STORE_SETTINGS, "storage", expect.anything())
+
+            await store.loadFromDisk()
+            await flush()
+
+            const expected = { ...saved, awsSecretKey: "filled" }
+            expect(getState().settings.storage).toEqual(expected)
+            expect(storage.set).toHaveBeenCalledWith(STORE_SETTINGS, "storage", expected)
         })
     })
 

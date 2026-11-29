@@ -9,7 +9,6 @@ import { InfoBox } from "../views/InfoBox"
 import { LastSynced, LastSyncedDateTime } from "../views/LastSynced"
 import { ActionLink, NumberSetting, OptionSetting, ProviderSetting, Setting, SettingList } from "../views/Settings"
 import { Wrapper } from "../views/Wrapper"
-import { Registry } from "../models/Registry"
 // What the settings page shows about an external provider.
 export interface ProviderStatus {
     id: string,
@@ -61,24 +60,10 @@ export function Profile(props: Props) {
         props.importData()
     })
 
-    const updateCloudSync = (s3Bucket: string,
-        awsAccessKey: string,
-        awsSecretKey: string,
-        awsRegion: string,
-        syncOnLoad: boolean,
-        periodMinutes: number,
-        autoPushItems: boolean,
-        registry: Registry) => {
-        props.putStorageSettings({
-            s3Bucket,
-            awsAccessKey,
-            awsSecretKey,
-            awsRegion,
-            syncOnLoad,
-            periodMinutes,
-            autoPushItems,
-            registry,
-        })
+    // Saves only what changed: the rest (including what this page shows but
+    // may not have loaded yet, and the sync bookkeeping) is left as it is.
+    const updateCloudSync = (change: Partial<StorageSettings>) => {
+        props.putStorageSettings(change)
     }
 
     const s3Bucket = props.settings.storage.s3Bucket || ""
@@ -88,7 +73,6 @@ export function Profile(props: Props) {
     const syncOnLoad = props.settings.storage.syncOnLoad || false
     const periodMinutes = props.settings.storage.periodMinutes || 0
     const autoPushItems = props.settings.storage.autoPushItems || false
-    const registry = props.settings.storage.registry || { enabled: false, events: {} }
 
     const lastSynced = formatSynced(props.settings.storage.lastSynced)
 
@@ -147,26 +131,12 @@ export function Profile(props: Props) {
                     <OptionSetting label="Sync on page load?" values={[
                         {
                             label: "Yes",
-                            action: () => updateCloudSync(s3Bucket,
-                                awsAccessKey,
-                                awsSecretKey,
-                                awsRegion,
-                                true,
-                                periodMinutes,
-                                autoPushItems,
-                                registry),
+                            action: () => updateCloudSync({ syncOnLoad: true }),
                             checked: syncOnLoad,
                         },
                         {
                             label: "No",
-                            action: () => updateCloudSync(s3Bucket,
-                                awsAccessKey,
-                                awsSecretKey,
-                                awsRegion,
-                                false,
-                                periodMinutes,
-                                autoPushItems,
-                                registry),
+                            action: () => updateCloudSync({ syncOnLoad: false }),
                             checked: !syncOnLoad,
                         },
                     ]}></OptionSetting>
@@ -174,79 +144,59 @@ export function Profile(props: Props) {
                         name="periodMinutes"
                         label="Auto sync (minutes)"
                         value={periodMinutes}
-                        onSave={value => updateCloudSync(s3Bucket,
-                            awsAccessKey,
-                            awsSecretKey,
-                            awsRegion,
-                            syncOnLoad,
-                            value,
-                            autoPushItems,
-                            registry)}
+                        onSave={value => updateCloudSync({ periodMinutes: value })}
                     />
                     <OptionSetting label="Auto push items?" values={[
                         {
                             label: "Yes",
-                            action: () => updateCloudSync(s3Bucket,
-                                awsAccessKey,
-                                awsSecretKey,
-                                awsRegion,
-                                syncOnLoad,
-                                periodMinutes,
-                                true,
-                                registry),
+                            action: () => updateCloudSync({ autoPushItems: true }),
                             checked: autoPushItems,
                         },
                         {
                             label: "No",
-                            action: () => updateCloudSync(s3Bucket,
-                                awsAccessKey,
-                                awsSecretKey,
-                                awsRegion,
-                                syncOnLoad,
-                                periodMinutes,
-                                false,
-                                registry),
+                            action: () => updateCloudSync({ autoPushItems: false }),
                             checked: !autoPushItems,
                         },
                     ]}></OptionSetting>
                     <InfoBox>Provide your AWS settings (<NavLink to="/help" aria-label="Help">help</NavLink>).</InfoBox>
+                    {/* Not for the browser to fill in (as a login): a filled field
+                        is saved as a change, which is never wanted here. */}
                     <Setting
                         label="S3 Bucket"
                         name="s3Bucket"
+                        autoComplete="off"
+                        spellCheck={false}
                         type="text"
                         value={s3Bucket}
-                        onChange={evt => updateCloudSync(evt.currentTarget.value, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
-                        onBlur={() => updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
-                        onKeyDownCapture={evt => evt.code === "Enter" && updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
+                        onChange={evt => updateCloudSync({ s3Bucket: evt.currentTarget.value })}
                     />
                     <Setting
                         label="Access Key"
                         name="awsAccessKey"
+                        autoComplete="off"
+                        spellCheck={false}
                         type="text"
                         value={awsAccessKey}
-                        onChange={evt => updateCloudSync(s3Bucket, evt.currentTarget.value, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
-                        onBlur={() => updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)
-                        }
-                        onKeyDownCapture={evt => evt.code === "Enter" && updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
+                        onChange={evt => updateCloudSync({ awsAccessKey: evt.currentTarget.value })}
                     />
                     <Setting
                         label="Secret Key"
                         name="awsSecretKey"
+                        autoComplete="new-password"
+                        spellCheck={false}
                         type="password"
                         value={awsSecretKey}
-                        onChange={evt => updateCloudSync(s3Bucket, awsAccessKey, evt.currentTarget.value, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
-                        onBlur={() => updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
-                        onKeyDownCapture={evt => evt.code === "Enter" && updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
+                        onChange={evt => updateCloudSync({ awsSecretKey: evt.currentTarget.value })}
                     />
                     <Setting
                         label="Region"
                         name="awsRegion"
+                        autoComplete="off"
+                        spellCheck={false}
                         type="text"
                         placeholder="us-west-2"
                         value={awsRegion}
-                        onChange={evt => updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, evt.currentTarget.value, syncOnLoad, periodMinutes, autoPushItems, registry)}
-                        onBlur={() => updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
-                        onKeyDownCapture={evt => evt.code === "Enter" && updateCloudSync(s3Bucket, awsAccessKey, awsSecretKey, awsRegion, syncOnLoad, periodMinutes, autoPushItems, registry)}
+                        onChange={evt => updateCloudSync({ awsRegion: evt.currentTarget.value })}
                     />
                 </SettingList>
             </Card>

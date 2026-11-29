@@ -165,6 +165,7 @@ export class Store {
     // Settled once the data has been loaded from disk (see loadFromDisk).
     private markLoaded: () => void = () => { }
     readonly loaded: Promise<void> = new Promise(resolve => this.markLoaded = resolve)
+    private isLoaded = false
 
     constructor(setData: (value: React.SetStateAction<AppState>) => void, notify: (note?: string) => void) {
         this.setData = setData
@@ -261,7 +262,19 @@ export class Store {
         try {
             await this.loadFromDiskOnce()
         } finally {
+            this.isLoaded = true
             this.markLoaded()
+        }
+    }
+
+    // Settings changes wait until the settings have been loaded: made before
+    // (such as by the browser filling in a field as the page opens), they
+    // would apply to the empty initial state and be saved over the settings.
+    private afterLoad(action: () => void) {
+        if (this.isLoaded) {
+            action()
+        } else {
+            this.loaded.then(action)
         }
     }
 
@@ -719,30 +732,36 @@ export class Store {
         return res
     }
 
-    putStorageSettings(item: StorageSettings) {
-        this.setData(prev => {
-            const events: Writable[] = []
-            return this.handleItemSync(events,
-                () => mergeStorageSettings(prev, item),
-                (data) => this.saveSettingsPartToDisk("storage", data.settings.storage))
+    putStorageSettings(item: Partial<StorageSettings>) {
+        this.afterLoad(() => {
+            this.setData(prev => {
+                const events: Writable[] = []
+                return this.handleItemSync(events,
+                    () => mergeStorageSettings(prev, item),
+                    (data) => this.saveSettingsPartToDisk("storage", data.settings.storage))
+            })
         })
     }
 
     putRetentionSettings(item: RetentionSettings) {
-        this.setData(prev => {
-            const events: Writable[] = [{ ...item, evt: v4(), path: "settings.retention" }]
-            return this.handleItemSync(events,
-                () => mergeRetentionSettings(prev, item),
-                (data) => this.saveSettingsPartToDisk("retention", data.settings.retention))
+        this.afterLoad(() => {
+            this.setData(prev => {
+                const events: Writable[] = [{ ...item, evt: v4(), path: "settings.retention" }]
+                return this.handleItemSync(events,
+                    () => mergeRetentionSettings(prev, item),
+                    (data) => this.saveSettingsPartToDisk("retention", data.settings.retention))
+            })
         })
     }
 
     putDisplaySettings(item: DisplaySettings) {
-        this.setData(prev => {
-            const events: Writable[] = [{ ...item, evt: v4(), path: "settings.display" }]
-            return this.handleItemSync(events,
-                () => mergeDisplaySettings(prev, item),
-                (data) => this.saveSettingsPartToDisk("display", data.settings.display))
+        this.afterLoad(() => {
+            this.setData(prev => {
+                const events: Writable[] = [{ ...item, evt: v4(), path: "settings.display" }]
+                return this.handleItemSync(events,
+                    () => mergeDisplaySettings(prev, item),
+                    (data) => this.saveSettingsPartToDisk("display", data.settings.display))
+            })
         })
     }
 
