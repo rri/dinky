@@ -1,6 +1,7 @@
 .main {
     border-radius: var(--radius-s);
     column-gap: 2px;
+    min-width: 0;
     cursor: text;
     font-size: 1em;
     padding: 0 2px;
@@ -18,14 +19,35 @@
     padding: 0 10px 8px;
 }
 
+/* The row of authors is also .data (for its cursor and colours), whose
+   size and padding (set below, and larger for touch) are not for it: the
+   chips would stretch to its height, with their text at the top. One line
+   that scrolls when the authors don't fit, rather than widening the page. */
+div.data.oneline.bits {
+    align-items: center;
+    display: flex;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 10px 8px;
+    scrollbar-width: none;
+    text-overflow: clip;
+}
+
+div.data.oneline.bits::-webkit-scrollbar {
+    display: none;
+}
+
 .bits .bit {
     background-color: var(--color-bg-chip);
     border-radius: 999px;
     color: var(--color-fg-chip);
     display: inline-block;
+    flex: none;
     font-size: 0.75rem;
     line-height: 1.2;
     padding: 3px 9px;
+    white-space: nowrap;
 }
 
 .button {
