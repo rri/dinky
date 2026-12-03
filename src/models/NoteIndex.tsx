@@ -398,6 +398,14 @@ export function noteTime(doc: NoteDoc): number {
 // A position-free representation of Markdown, for comparing what the editor
 // read with what it would write back. Formatting may be normalized; content
 // may not change.
+const decodedUrl = (url: string): string => {
+    try {
+        return decodeURI(url)
+    } catch (e) {
+        return url
+    }
+}
+
 const signatureOf = (node: any): any => {
     if (!node || typeof node !== "object") {
         return node
@@ -408,6 +416,17 @@ const signatureOf = (node: any): any => {
     const rest = { ...node }
     delete rest.position
     delete rest.spread
+    // Runs of spaces and soft line breaks in prose render as one space, and
+    // the editor normalizes them, so they are not content. Code is exact.
+    // Only ASCII whitespace: a no-break space is content.
+    if (rest.type === "text" && typeof rest.value === "string") {
+        rest.value = rest.value.replace(/[ \t\r\n]+/g, " ")
+    }
+    // The editor writes link destinations percent-encoded (`a%20b.md` for
+    // `<a b.md>`); both point to the same place.
+    if (typeof rest.url === "string") {
+        rest.url = decodedUrl(rest.url)
+    }
     if (rest.children) {
         rest.children = rest.children.map(signatureOf)
     }

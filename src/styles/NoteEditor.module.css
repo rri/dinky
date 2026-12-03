@@ -44,6 +44,44 @@
     margin: 1.2em 0 0.35em;
 }
 
+.prose h4,
+.prose h5,
+.prose h6 {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+    margin: 1.1em 0 0.3em;
+}
+
+.prose h5,
+.prose h6 {
+    color: var(--color-fg-muted);
+}
+
+.prose h6 {
+    font-size: 0.92rem;
+}
+
+/* Markdown the editor keeps as written (raw HTML, footnotes, link
+   definitions); it is edited in the Markdown view. */
+.prose :global(.raw-markdown) {
+    background-color: var(--color-bg-highlight);
+    color: var(--color-fg-muted);
+    cursor: default;
+    font-family: var(--font-code);
+    font-size: 0.85em;
+}
+
+.prose pre:global(.raw-markdown) {
+    border-left: 3px solid var(--color-line-2);
+    padding: 6px 10px;
+    white-space: pre-wrap;
+}
+
+.prose :global(.raw-markdown.ProseMirror-selectednode) {
+    outline: 2px solid rgb(var(--color-rgb-link), 0.5);
+}
+
 .prose ul,
 .prose ol {
     margin: 0.65em 0;

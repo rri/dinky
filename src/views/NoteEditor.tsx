@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Editor, EditorContent, useEditor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import Placeholder from "@tiptap/extension-placeholder"
-import TaskList from "@tiptap/extension-task-list"
 import TaskItem from "@tiptap/extension-task-item"
-import Image from "@tiptap/extension-image"
-import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table"
+import { TableCell, TableHeader, TableRow } from "@tiptap/extension-table"
 import { Markdown } from "tiptap-markdown"
 import { useNavigate } from "react-router-dom"
 import { Note } from "../models/Note"
@@ -13,6 +11,16 @@ import { NoteDoc, NoteIndex, notePath, sameMarkdown } from "../models/NoteIndex"
 import { composeNoteContent, parseNoteContent } from "../models/NoteMeta"
 import { Topic } from "../models/Topic"
 import { Icon, icons } from "./Icon"
+import {
+    NoteBulletList,
+    NoteImage,
+    NoteLink,
+    NoteMarkdownAttributes,
+    NoteTable,
+    NoteTaskList,
+    RawMarkdownBlock,
+    RawMarkdownInline,
+} from "./NoteMarkdown"
 import styles from "../styles/NoteEditor.module.css"
 
 interface Props {
@@ -60,22 +68,29 @@ type MenuEntry =
 
 export const noteEditorExtensions = () => [
     StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-        link: {
-            openOnClick: false,
-            autolink: true,
-            defaultProtocol: "https",
-            linkOnPaste: true,
-            HTMLAttributes: { rel: "noopener noreferrer" },
-        },
+        heading: { levels: [1, 2, 3, 4, 5, 6] },
+        link: false,
+        bulletList: false,
     }),
-    TaskList,
+    NoteBulletList,
+    NoteLink.configure({
+        openOnClick: false,
+        autolink: true,
+        defaultProtocol: "https",
+        linkOnPaste: true,
+        HTMLAttributes: { rel: "noopener noreferrer" },
+    }),
+    NoteTaskList,
     TaskItem.configure({ nested: true }),
-    Table.configure({ resizable: false }),
+    NoteTable.configure({ resizable: false }),
     TableRow,
     TableHeader,
     TableCell,
-    Image.configure({ inline: true, allowBase64: true }),
+    NoteImage.configure({ inline: true, allowBase64: true }),
+    // After the task list extensions: their parse fix-ups run in this order.
+    RawMarkdownInline,
+    RawMarkdownBlock,
+    NoteMarkdownAttributes,
     Placeholder.configure({
         placeholder: ({ node }) =>
             node.type.name === "heading" && node.attrs.level === 1

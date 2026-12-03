@@ -125,5 +125,7 @@ describe("NoteIndex", () => {
     it("compares Markdown semantically", () => {
         expect(sameMarkdown("- one\n- two", "* one\n* two")).toBe(true)
         expect(sameMarkdown("# Title\n\nBody", "# Title\n\nDifferent")).toBe(false)
+        expect(sameMarkdown("a  b\nc", "a b c")).toBe(true)
+        expect(sameMarkdown("`a  b`", "`a b`")).toBe(false)
     })
 })
