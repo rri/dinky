@@ -1,4 +1,4 @@
-import React from "react"
+import React, { useMemo } from "react"
 import { useParams } from "react-router-dom"
 import { Action } from "../models/Action"
 import { Topic } from "../models/Topic"
@@ -8,10 +8,11 @@ import { Wrapper } from "../views/Wrapper"
 import { ViewTopic } from "../views/ViewTopic"
 import { fetchTasks, Task } from "../models/Task"
 import { fetchNotes, Note } from "../models/Note"
+import { buildNoteIndex } from "../models/NoteIndex"
 import { fetchWorks, Work } from "../models/Work"
 import { sortByCreated, sortByUpdated } from "../models/Item"
 import { Term } from "../models/Term"
-import { ViewNote } from "../views/ViewNote"
+import { NoteSummary } from "../views/NoteSummary"
 import { ViewTask } from "../views/ViewTask"
 import { ViewWork } from "../views/ViewWork"
 import { icons } from "../views/Icon"
@@ -39,6 +40,7 @@ export function TopicDetails(props: Props) {
     const found: boolean = id ? !!props.topics[id] : false
     const item = id ? { ...props.topics[id], id } : undefined
     const term = item ? new Term(item.data) : new Term("")
+    const noteIndex = useMemo(() => buildNoteIndex(props.notes), [props.notes])
 
     const killAction = props.killAction(() => id && item && found && props.putTopic(id, item, !item?.deleted), !!item?.deleted)
 
@@ -153,16 +155,16 @@ export function TopicDetails(props: Props) {
                                     />)
                                 }
                                 {
-                                    z1.map(item => <ViewNote
-                                        key={item.id}
-                                        item={item}
-                                        readonly={true}
-                                        oneline={true}
-                                        highlight={term}
-                                        icon={icons.notes}
-                                        clear={props.clear}
-                                        putNote={props.putNote}
-                                    />)
+                                    z1.map(item => {
+                                        const doc = noteIndex.byId[item.id]
+                                        return doc && <NoteSummary
+                                            key={item.id}
+                                            doc={doc}
+                                            highlights={[term.source()]}
+                                            onOpen={() => props.clear.action.apply([])}
+                                            putNote={props.putNote}
+                                        />
+                                    })
                                 }
                                 {
                                     y2.map(item => <ViewTask
@@ -187,16 +189,16 @@ export function TopicDetails(props: Props) {
                                     />)
                                 }
                                 {
-                                    z2.map(item => <ViewNote
-                                        key={item.id}
-                                        item={item}
-                                        readonly={true}
-                                        oneline={true}
-                                        highlight={term}
-                                        icon={icons.notes}
-                                        clear={props.clear}
-                                        putNote={props.putNote}
-                                    />)
+                                    z2.map(item => {
+                                        const doc = noteIndex.byId[item.id]
+                                        return doc && <NoteSummary
+                                            key={item.id}
+                                            doc={doc}
+                                            highlights={[term.source()]}
+                                            onOpen={() => props.clear.action.apply([])}
+                                            putNote={props.putNote}
+                                        />
+                                    })
                                 }
                             </React.Fragment>
                             : <MsgBox emoji="🔍">No related items found!</MsgBox>

@@ -1,6 +1,6 @@
 import React from "react"
-import { render, screen, act } from "@testing-library/react"
-import { MemoryRouter } from "react-router-dom"
+import { fireEvent, render, screen, act } from "@testing-library/react"
+import { BrowserRouter, MemoryRouter } from "react-router-dom"
 import { App } from "./App"
 import { Store } from "../models/Store"
 
@@ -84,5 +84,25 @@ describe("App", () => {
         )
         
         expect(mockStoreInstance.loadFromDisk).toHaveBeenCalled()
+    })
+
+    it("keeps a new note open when its content is cleared", async () => {
+        window.history.pushState({}, "", "/notes")
+        render(
+            <BrowserRouter>
+                <App />
+            </BrowserRouter>
+        )
+        await act(async () => {
+            fireEvent.click(screen.getByTitle("Add a new note"))
+        })
+        expect(await screen.findByText("Note Details")).toBeInTheDocument()
+        fireEvent.click(screen.getByText("Markdown"))
+        const source = screen.getByLabelText("Note Markdown source")
+        fireEvent.change(source, { target: { value: "Something" } })
+        fireEvent.change(source, { target: { value: "" } })
+        fireEvent.blur(source)
+        expect(screen.getByText("Note Details")).toBeInTheDocument()
+        expect(screen.queryByText("The note you're looking for cannot be found!")).not.toBeInTheDocument()
     })
 })

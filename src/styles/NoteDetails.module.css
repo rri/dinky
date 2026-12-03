@@ -1,0 +1,122 @@
+.note {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    /* Match the inset of the card title, so the note lines up with it. */
+    padding: 0 12px;
+}
+
+.meta {
+    align-items: center;
+    color: var(--color-fg-muted);
+    column-gap: 9px;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.72rem;
+    padding: 1px 2px 8px;
+}
+
+.topic {
+    background-color: var(--color-bg-chip);
+    border-radius: 999px;
+    color: var(--color-fg-chip);
+    line-height: 1.35;
+    padding: 1px 7px;
+}
+
+.count {
+    font-variant-numeric: tabular-nums;
+}
+
+.links {
+    border-top: var(--width-line) solid var(--color-line-3);
+    margin-top: 16px;
+    padding-top: 7px;
+}
+
+.links summary {
+    color: var(--color-fg-muted);
+    cursor: pointer;
+    font-size: 0.74rem;
+    list-style: none;
+    padding: 3px 2px;
+}
+
+.links summary::-webkit-details-marker {
+    display: none;
+}
+
+.links summary::before {
+    content: "›";
+    display: inline-block;
+    margin-right: 5px;
+    transition: transform var(--duration);
+}
+
+.links[open] summary::before {
+    transform: rotate(90deg);
+}
+
+.linkList {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0 2px;
+}
+
+.linkList a {
+    border-radius: var(--radius-s);
+    display: block;
+    min-width: 0;
+    padding: 6px 8px;
+}
+
+.linkList a:hover {
+    background-color: var(--color-bg-hover);
+}
+
+.linkTitle {
+    color: var(--color-fg-text);
+    font-size: 0.82rem;
+    font-weight: 550;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.linkContext {
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--color-fg-muted);
+    display: -webkit-box;
+    font-size: 0.74rem;
+    line-height: 1.45;
+    margin-top: 1px;
+    overflow: hidden;
+}
+
+.mention {
+    align-items: flex-start;
+    display: flex;
+    gap: 4px;
+}
+
+.mention a {
+    flex: 1;
+}
+
+.linkAction {
+    background: none;
+    border: none;
+    border-radius: var(--radius-s);
+    color: var(--color-link);
+    cursor: pointer;
+    flex: none;
+    font-size: 0.72rem;
+    margin-top: 6px;
+    padding: 3px 7px;
+}
+
+.linkAction:hover {
+    background-color: var(--color-bg-hover);
+}

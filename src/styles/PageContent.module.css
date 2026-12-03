@@ -7,6 +7,12 @@
     row-gap: 4px;
 }
 
+.loading {
+    color: var(--color-fg-muted);
+    font-size: 0.8rem;
+    padding: 12px 2px;
+}
+
 @media (max-width: 480px) {
     .main {
         padding: 12px 10px;

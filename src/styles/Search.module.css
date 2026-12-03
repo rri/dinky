@@ -1,0 +1,35 @@
+.groups {
+    display: flex;
+    flex-direction: column;
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+}
+
+.groupTitle {
+    align-items: baseline;
+    color: var(--color-fg-muted);
+    display: flex;
+    font-size: 0.66rem;
+    font-weight: 600;
+    gap: 6px;
+    letter-spacing: 0.07em;
+    padding: 13px 10px 3px;
+    text-transform: uppercase;
+}
+
+.groupTitle span {
+    background-color: var(--color-bg-badge);
+    border-radius: 999px;
+    color: var(--color-fg-badge);
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    padding: 0 6px;
+}
+
+.group:first-child .groupTitle {
+    padding-top: 2px;
+}

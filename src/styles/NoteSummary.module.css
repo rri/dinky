@@ -1,0 +1,136 @@
+.main {
+    border-radius: var(--radius-s);
+    cursor: pointer;
+    padding: 9px 10px 10px;
+    position: relative;
+    transition: background-color var(--duration);
+}
+
+.main:hover,
+.main:focus-visible {
+    background-color: var(--color-bg-hover);
+}
+
+.main:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+}
+
+.titleRow {
+    align-items: center;
+    column-gap: 6px;
+    display: flex;
+    min-width: 0;
+}
+
+.withActions .titleRow {
+    padding-right: 52px;
+}
+
+.titleRow img {
+    flex: none;
+    height: 13px;
+    opacity: 0.55;
+    width: 13px;
+}
+
+.title {
+    flex: 1;
+    font-size: 0.98rem;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.snippet {
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--color-fg-muted);
+    display: -webkit-box;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    margin-top: 2px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.meta {
+    align-items: center;
+    color: var(--color-fg-muted);
+    column-gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.72rem;
+    margin-top: 6px;
+    min-width: 0;
+    row-gap: 3px;
+}
+
+.topic {
+    background-color: var(--color-bg-chip);
+    border-radius: 999px;
+    color: var(--color-fg-chip);
+    line-height: 1.35;
+    padding: 1px 7px;
+    white-space: nowrap;
+}
+
+.backlinks {
+    align-items: center;
+    column-gap: 3px;
+    display: inline-flex;
+}
+
+.backlinks img {
+    height: 11px;
+    opacity: 0.6;
+    width: 11px;
+}
+
+.actions {
+    align-items: center;
+    display: flex;
+    gap: 1px;
+    opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    right: 7px;
+    top: 5px;
+    transition: opacity var(--duration);
+}
+
+.main:hover .actions,
+.main:focus-within .actions {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.action {
+    background: none;
+    border: none;
+    border-radius: var(--radius-s);
+    cursor: pointer;
+    display: flex;
+    padding: 4px;
+}
+
+.action:hover {
+    background-color: var(--color-surface-3);
+}
+
+.action img {
+    height: 16px;
+    opacity: 0.65;
+    width: 16px;
+}
+
+/* Touch screens have no hover, so the actions stay visible. */
+@media (hover: none) {
+    .actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}

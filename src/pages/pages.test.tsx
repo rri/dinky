@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router-dom"
 import { Today } from "./Today"
 import { Tasks } from "./Tasks"
@@ -188,7 +188,7 @@ describe("Notes", () => {
         expect(screen.getByText("Meeting notes")).toBeInTheDocument()
     })
 
-    it("renders Archives card (collapsed by default)", () => {
+    it("renders Archived card (collapsed by default)", () => {
         withRouter(
             <Notes
                 notes={makeNotes()}
@@ -197,8 +197,102 @@ describe("Notes", () => {
                 registerNewHandler={noopHandler}
             />
         )
-        expect(screen.getByText("Archives")).toBeInTheDocument()
-        // Archives collapsed by default, so archived note content not visible
+        expect(screen.getByText("Archived")).toBeInTheDocument()
+        expect(screen.queryByText("Archived note")).not.toBeInTheDocument()
+    })
+
+    it("shows pinned notes in their own section", () => {
+        const notes = {
+            ...makeNotes(),
+            "n3": {
+                data: "---\npinned: true\n---\n\n# Pinned note\n\nBody",
+                created: "2024-03-01T00:00:00Z",
+                updated: "2024-03-01T00:00:00Z",
+            },
+        }
+        withRouter(
+            <Notes
+                notes={notes}
+                newNote={noopStr}
+                putNote={noopBool}
+                registerNewHandler={noopHandler}
+            />
+        )
+        expect(screen.getByText("Pinned")).toBeInTheDocument()
+        expect(screen.getByText("Pinned note")).toBeInTheDocument()
+    })
+
+    it("groups notes by update date", () => {
+        const notes = {
+            ...makeNotes(),
+            "n3": {
+                data: "# Recent note",
+                created: new Date().toISOString(),
+                updated: new Date().toISOString(),
+            },
+        }
+        withRouter(
+            <Notes
+                notes={notes}
+                newNote={noopStr}
+                putNote={noopBool}
+                registerNewHandler={noopHandler}
+            />
+        )
+        expect(screen.getByText("Today")).toBeInTheDocument()
+        expect(screen.getByText("Recent note")).toBeInTheDocument()
+    })
+
+    it("filters notes by topic", () => {
+        const notes = {
+            ...makeNotes(),
+            "n3": {
+                data: "# Tagged note\n\nA #writing note.",
+                created: "2024-03-01T00:00:00Z",
+                updated: "2024-03-01T00:00:00Z",
+            },
+        }
+        withRouter(
+            <Notes
+                notes={notes}
+                newNote={noopStr}
+                putNote={noopBool}
+                registerNewHandler={noopHandler}
+            />
+        )
+        fireEvent.change(screen.getByLabelText("Filter notes"), { target: { value: "#writing" } })
+        expect(screen.getByText("Tagged note")).toBeInTheDocument()
+        expect(screen.queryByText("Meeting notes")).not.toBeInTheDocument()
+    })
+
+    it("shows filter syntax help on demand", () => {
+        withRouter(
+            <Notes
+                notes={makeNotes()}
+                newNote={noopStr}
+                putNote={noopBool}
+                registerNewHandler={noopHandler}
+            />
+        )
+        expect(screen.queryByRole("dialog", { name: "Filter syntax" })).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole("button", { name: "Filter syntax" }))
+        expect(screen.getByRole("dialog", { name: "Filter syntax" })).toBeInTheDocument()
+        expect(screen.getByText("has no links")).toBeInTheDocument()
+        fireEvent.keyDown(document, { key: "Escape" })
+        expect(screen.queryByRole("dialog", { name: "Filter syntax" })).not.toBeInTheDocument()
+    })
+
+    it("opens the archived list when filtering archived notes", () => {
+        withRouter(
+            <Notes
+                notes={makeNotes()}
+                newNote={noopStr}
+                putNote={noopBool}
+                registerNewHandler={noopHandler}
+            />
+        )
+        fireEvent.change(screen.getByLabelText("Filter notes"), { target: { value: "is:archived" } })
+        expect(screen.getByText("Archived note")).toBeInTheDocument()
     })
 
     it("shows empty message when no active notes", () => {
@@ -470,6 +564,170 @@ describe("NoteDetails", () => {
             </MemoryRouter>
         )
         expect(screen.getByText("The note you're looking for cannot be found!")).toBeInTheDocument()
+    })
+
+    it("shows backlinks and unlinked mentions", () => {
+        const notes = {
+            "n1": {
+                data: "# Source note\n\nSee [Target note](/notes/n2).",
+                created: "2024-01-01T00:00:00Z",
+                updated: "2024-01-01T00:00:00Z",
+            },
+            "n2": {
+                data: "# Target note\n\nBody",
+                created: "2024-01-02T00:00:00Z",
+                updated: "2024-01-02T00:00:00Z",
+            },
+            "n3": {
+                data: "# Mentioning note\n\nThis mentions target note too.",
+                created: "2024-01-03T00:00:00Z",
+                updated: "2024-01-03T00:00:00Z",
+            },
+        }
+        render(
+            <MemoryRouter initialEntries={["/notes/n2"]}>
+                <Routes>
+                    <Route path="/notes/:id" element={
+                        <NoteDetails
+                            notes={notes}
+                            killAction={killAction}
+                            backAction={backAction}
+                            putNote={noopBool}
+                        />
+                    } />
+                </Routes>
+            </MemoryRouter>
+        )
+        expect(screen.getByText("Linked from 1")).toBeInTheDocument()
+        expect(screen.getByText("Source note")).toBeInTheDocument()
+        expect(screen.getByText("Mentioned in 1")).toBeInTheDocument()
+        expect(screen.getByText("Mentioning note")).toBeInTheDocument()
+    })
+
+    it("links an unlinked mention", () => {
+        const notes = {
+            "n1": {
+                data: "# Target note\n\nBody",
+                created: "2024-01-01T00:00:00Z",
+                updated: "2024-01-01T00:00:00Z",
+            },
+            "n2": {
+                data: "# Mentioning note\n\nThis mentions target note too.",
+                created: "2024-01-02T00:00:00Z",
+                updated: "2024-01-02T00:00:00Z",
+            },
+        }
+        const putNote = jest.fn((_id: string, _item: Note) => true)
+        render(
+            <MemoryRouter initialEntries={["/notes/n1"]}>
+                <Routes>
+                    <Route path="/notes/:id" element={
+                        <NoteDetails
+                            notes={notes}
+                            killAction={killAction}
+                            backAction={backAction}
+                            putNote={putNote}
+                        />
+                    } />
+                </Routes>
+            </MemoryRouter>
+        )
+        fireEvent.click(screen.getByText("Link"))
+        expect(putNote).toHaveBeenCalledTimes(1)
+        const [id, updated] = putNote.mock.calls[0]
+        expect(id).toBe("n2")
+        expect(updated.data).toContain("[target note](/notes/n1)")
+    })
+
+    it("offers the pin action for a pinned note", () => {
+        const notes = {
+            "n1": {
+                data: "---\npinned: true\n---\n\n# Pinned note\n\nBody",
+                created: "2024-01-01T00:00:00Z",
+                updated: "2024-01-01T00:00:00Z",
+            },
+        }
+        render(
+            <MemoryRouter initialEntries={["/notes/n1"]}>
+                <Routes>
+                    <Route path="/notes/:id" element={
+                        <NoteDetails
+                            notes={notes}
+                            killAction={killAction}
+                            backAction={backAction}
+                            putNote={noopBool}
+                        />
+                    } />
+                </Routes>
+            </MemoryRouter>
+        )
+        expect(screen.getByTitle("Unpin this note")).toBeInTheDocument()
+        expect(screen.getByText("Pinned note")).toBeInTheDocument()
+    })
+
+    it("toggles the pin in the note's Markdown", () => {
+        const notes = {
+            "n1": {
+                data: "---\npinned: true\n---\n\n# Pinned note\n\nBody",
+                created: "2024-01-01T00:00:00Z",
+                updated: "2024-01-01T00:00:00Z",
+            },
+        }
+        const putNote = jest.fn((_id: string, _item: Note) => true)
+        render(
+            <MemoryRouter initialEntries={["/notes/n1"]}>
+                <Routes>
+                    <Route path="/notes/:id" element={
+                        <NoteDetails
+                            notes={notes}
+                            killAction={killAction}
+                            backAction={backAction}
+                            putNote={putNote}
+                        />
+                    } />
+                </Routes>
+            </MemoryRouter>
+        )
+        fireEvent.click(screen.getByTitle("Unpin this note"))
+        expect(putNote).toHaveBeenCalledTimes(1)
+        const [id, updated] = putNote.mock.calls[0]
+        expect(id).toBe("n1")
+        expect(updated.data).not.toContain("pinned: true")
+        expect(updated.data).toContain("# Pinned note")
+    })
+
+    it("edits the full Markdown source without losing metadata", () => {
+        const data = "---\naliases: [Alt]\n---\n\n# Title\n\nBody"
+        const notes = {
+            "n1": {
+                data,
+                created: "2024-01-01T00:00:00Z",
+                updated: "2024-01-01T00:00:00Z",
+            },
+        }
+        const putNote = jest.fn((_id: string, _item: Note) => true)
+        render(
+            <MemoryRouter initialEntries={["/notes/n1"]}>
+                <Routes>
+                    <Route path="/notes/:id" element={
+                        <NoteDetails
+                            notes={notes}
+                            killAction={killAction}
+                            backAction={backAction}
+                            putNote={putNote}
+                        />
+                    } />
+                </Routes>
+            </MemoryRouter>
+        )
+        fireEvent.click(screen.getByText("Markdown"))
+        const source = screen.getByLabelText("Note Markdown source")
+        expect(source).toHaveValue(data)
+        fireEvent.change(source, { target: { value: data.replace("Body", "Changed") } })
+        fireEvent.blur(source)
+        expect(putNote).toHaveBeenLastCalledWith("n1", expect.objectContaining({
+            data: "---\naliases: [Alt]\n---\n\n# Title\n\nChanged",
+        }))
     })
 })
 

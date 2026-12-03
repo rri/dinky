@@ -284,7 +284,13 @@ export function App() {
 
     const putNote = (id: string, item: Note, tombstone?: boolean): boolean => {
         const itemData = item.data?.trim()
-        if (!itemData && !item.created) {
+        if (!itemData && !tombstone) {
+            // Keep an empty note that is being edited. Removing it (or marking
+            // it deleted) would make its page say it cannot be found while the
+            // editor is still open. It stays in memory only: content, a trash
+            // click, or closing the editor settle what happens to it.
+            setData(prev => putContentItem(prev, "notes", id, { ...item, data: "" }))
+        } else if (!itemData && !item.created) {
             setData(prev => removeContentItem(prev, "notes", id))
         } else {
             itemData && createTopics(itemData)

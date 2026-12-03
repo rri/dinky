@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { Route, Routes } from "react-router-dom"
 import { Action } from "../models/Action"
 import { Task } from "../models/Task"
@@ -10,7 +10,6 @@ import { Contents } from "../models/Contents"
 import { Settings } from "../models/Settings"
 import { Help } from "../pages/Help"
 import { Notes } from "../pages/Notes"
-import { NoteDetails } from "../pages/NoteDetails"
 import { ProviderStatus, Profile } from "../pages/Profile"
 import { ProviderReview } from "../pages/ProviderReview"
 import { ReviewPlan } from "../models/ProviderSync"
@@ -30,6 +29,11 @@ import { StorageSettings } from "../models/StorageSettings"
 import userguide from "../docs/UserGuide.md"
 import styles from "../styles/PageContent.module.css"
 import { icons } from "./Icon"
+
+// The note editor (Tiptap) is large. Keep it out of the initial bundle and
+// load it only when a note is opened.
+const NoteDetails = lazy(() =>
+    import("../pages/NoteDetails").then(module => ({ default: module.NoteDetails })))
 
 interface Props {
     settings: Settings,
@@ -150,12 +154,16 @@ export function PageContent(props: Props) {
             />
             <Route
                 path="/notes/:id"
-                element={<NoteDetails
-                    notes={notes}
-                    killAction={killAction}
-                    backAction={props.back}
-                    putNote={props.putNote}
-                />}
+                element={<Suspense fallback={<Wrapper layout="col"><div className={styles.loading}>Loading note…</div></Wrapper>}>
+                    <NoteDetails
+                        notes={notes}
+                        topics={topics}
+                        killAction={killAction}
+                        backAction={props.back}
+                        putNote={props.putNote}
+                        newNote={props.newNote}
+                    />
+                </Suspense>}
             />
             <Route
                 path="/topics/*"
