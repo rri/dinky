@@ -546,7 +546,7 @@ export function NoteEditor(props: Props) {
         editorProps: {
             attributes: {
                 class: styles.prose,
-                spellcheck: "true",
+                spellcheck: "false",
                 "aria-label": "Note content",
             },
             handleKeyDown: (_view, event) => {
@@ -814,7 +814,7 @@ export function NoteEditor(props: Props) {
                         ? <textarea
                             className={styles.source}
                             value={sourceValue}
-                            spellCheck={true}
+                            spellCheck={false}
                             placeholder="Write Markdown…"
                             aria-label="Note Markdown source"
                             onChange={evt => changeSource(evt.currentTarget.value)}
