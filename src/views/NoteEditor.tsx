@@ -186,6 +186,14 @@ const unique = <T,>(values: T[]): T[] => values.filter((value, index) => values.
 const markdownOf = (editor: Editor): string =>
     (editor.storage as any).markdown.getMarkdown()
 
+// Whether the editor is still usable. useEditor destroys an editor whose
+// component has not run its effects within a tick of rendering (and makes a
+// new one), so an effect can be handed an editor that is already destroyed:
+// its storage and commands are gone. (`isDestroyed` cannot tell: it is also
+// true while the editor is merely unmounted, as in the Markdown view.)
+const isLive = (editor: Editor | null): editor is Editor =>
+    !!editor && !!(editor.storage as any).markdown
+
 // A quiet WYSIWYG surface over the note's Markdown. The Markdown string stays
 // canonical; the editor only reads and writes it.
 export function NoteEditor(props: Props) {
@@ -614,7 +622,7 @@ export function NoteEditor(props: Props) {
     editorRef.current = editor
 
     useEffect(() => {
-        if (!editor) {
+        if (!isLive(editor)) {
             return
         }
         const generated = normalizeBody(markdownOf(editor))
@@ -639,7 +647,9 @@ export function NoteEditor(props: Props) {
         bodyRef.current = external
         setBody(external)
         setStatus("Saved")
-        editor?.commands.setContent(editorContent(external), { emitUpdate: false })
+        if (isLive(editor)) {
+            editor.commands.setContent(editorContent(external), { emitUpdate: false })
+        }
         lastSavedDataRef.current = props.item.data || ""
         onSaveRef.current && onSaveRef.current(props.item)
     }, [props.item, editor])
@@ -688,7 +698,7 @@ export function NoteEditor(props: Props) {
     }
 
     const toggleSource = () => {
-        if (!editor) {
+        if (!isLive(editor)) {
             return
         }
         if (!source) {
