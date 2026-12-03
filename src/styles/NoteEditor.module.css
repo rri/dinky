@@ -10,7 +10,8 @@
 
 .prose {
     font-size: 1rem;
-    line-height: 1.68;
+    /* Generous leading for comfortable reading. */
+    line-height: 1.85;
     min-height: 48vh;
     outline: none;
     overflow-wrap: break-word;
@@ -19,6 +20,25 @@
 
 .prose p {
     margin: 0.65em 0;
+}
+
+/* Justified body text, only where the browser can hyphenate (see
+   Hyphenation.ts): without hyphenation, justified lines open wide gaps. From
+   400px, lines hold about 45 characters (7-8 words), enough for hyphenation
+   to keep spacing even. The last line of a paragraph (and a line before a
+   hard break) stays flush left. Table cells stay as they are. */
+@media (min-width: 400px) {
+    :global(html[data-hyphenate]) .prose p {
+        -webkit-hyphens: auto;
+        hyphens: auto;
+        text-align: justify;
+        text-align-last: start;
+    }
+
+    :global(html[data-hyphenate]) .prose td p,
+    :global(html[data-hyphenate]) .prose th p {
+        text-align: inherit;
+    }
 }
 
 .prose h1 {
@@ -223,7 +243,7 @@
     box-shadow: none;
     font-family: var(--font-code);
     font-size: 0.9rem;
-    line-height: 1.65;
+    line-height: 1.8;
     min-height: 48vh;
     outline: none;
     padding: 4px 2px 18px;
