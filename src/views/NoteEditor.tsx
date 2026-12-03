@@ -63,7 +63,8 @@ export const noteEditorExtensions = () => [
         heading: { levels: [1, 2, 3] },
         link: {
             openOnClick: false,
-            autolink: false,
+            autolink: true,
+            defaultProtocol: "https",
             linkOnPaste: true,
             HTMLAttributes: { rel: "noopener noreferrer" },
         },

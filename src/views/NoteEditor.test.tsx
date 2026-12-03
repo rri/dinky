@@ -25,9 +25,27 @@ describe("NoteEditor Markdown", () => {
         ["task lists", "# Tasks\n\n- [ ] todo\n- [x] done"],
         ["tables", "# Table\n\n| A | B |\n| --- | --- |\n| 1 | 2 |"],
         ["images", "# Image\n\n![Alt](https://example.com/a.png)"],
+        ["autolinks", "# Title\n\n<https://example.com>"],
         ["wiki links", "# Source\n\nSee [[Other note]]."],
     ])("preserves %s", (_name, markdown) => {
         expect(sameMarkdown(markdown, roundtrip(markdown))).toBe(true)
+    })
+
+    it.each([
+        ["https://example.com", "https://example.com", "<https://example.com>"],
+        ["example.com", "https://example.com", "[example.com](https://example.com)"],
+    ])("turns a typed %s into a link", (typed, href, markdown) => {
+        const element = document.createElement("div")
+        const editor = new Editor({
+            element,
+            extensions: noteEditorExtensions(),
+            content: "Visit ",
+            injectCSS: false,
+        })
+        editor.commands.insertContent(`${typed} `)
+        expect(editor.getHTML()).toContain(`href="${href}"`)
+        expect((editor.storage as any).markdown.getMarkdown()).toContain(markdown)
+        editor.destroy()
     })
 
     it("keeps HTML out of the rich editor", () => {

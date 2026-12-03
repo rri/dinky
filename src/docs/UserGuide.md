@@ -24,7 +24,7 @@ A [note](/notes) helps you write down short blurbs of information (ideas, sugges
 
 Notes are stored as Markdown, but you write them in a quiet rich-text editor. The first heading is the note's title. Changes save as you type, and the footer shows whether they are saved; choose **Markdown** there to edit the exact source. Small note settings, such as pinning and alternative titles, live in a frontmatter block at the top of that source, so exports keep them too.
 
-Type `/` at the start of an empty paragraph to insert a heading, list, checklist, quote, code block, table, or divider. Type `[[` to link another note (or create one), and `#` to add a topic. Linked notes show **Linked from** their backlinks, and **Mentioned in** lists notes that use the title without a link, with a button to link them.
+Type `/` at the start of an empty paragraph to insert a heading, list, checklist, quote, code block, table, or divider. Type `[[` to link another note (or create one), and `#` to add a topic. URLs become clickable links as you type; hold Ctrl or Cmd and click one to open it. Linked notes show **Linked from** their backlinks, and **Mentioned in** lists notes that use the title without a link, with a button to link them.
 
 Pin a note to keep it above the date groups, and archive one to move it to the **Archived** section. The filter above the list accepts plain words, `#topic`, `is:pinned`, `is:archived`, `is:orphan`, `is:untagged`, `has:backlinks`, `title:text`, `link:text`, `updated:<7d`, and `sort:title`. Put `-` before a filter to exclude it.
 
